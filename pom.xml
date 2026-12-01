@@ -40,13 +40,13 @@
         <maven.compiler.release>25</maven.compiler.release>
 
         <!-- Gravitee ecosystem -->
-        <gravitee-bom.version>9.0.9</gravitee-bom.version>
-        <!-- The plugin framework version gravitee-node 9.2.0 pins; step plugins are gravitee plugins. -->
+        <gravitee-bom.version>10.0.0-APIM-15551-SNAPSHOT</gravitee-bom.version>
+        <!-- The plugin framework version gravitee-node 10.0.0 pins; step plugins are gravitee plugins. -->
         <gravitee-plugin.version>4.2.1</gravitee-plugin.version>
-        <gravitee-node.version>9.2.0</gravitee-node.version>
+        <gravitee-node.version>10.0.0-APIM-15551-SNAPSHOT</gravitee-node.version>
 
-        <!-- Vert.x / gRPC (Vert.x version aligned with gravitee-bom 9.0.0-alpha.2) -->
-        <vertx.version>5.0.9</vertx.version>
+        <!-- Vert.x / gRPC (Vert.x version aligned with gravitee-bom 10.0.0) -->
+        <vertx.version>5.2.3</vertx.version>
         <grpc.version>1.72.0</grpc.version>
         <protobuf.version>4.30.2</protobuf.version>
         <protoc-gen-grpc-java.version>${grpc.version}</protoc-gen-grpc-java.version>
@@ -89,7 +89,7 @@
              gravitee-bom; pinned to the version gravitee-node/Vert.x resolve (bundled in the
              distribution lib) so the engine/grpc modules converge on the same micrometer-core
              that feeds the Prometheus registry. -->
-        <micrometer.version>1.15.10</micrometer.version>
+        <micrometer.version>1.18.0</micrometer.version>
 
         <!-- JSON Schema validation for OpenAI-compatible HTTP API request payloads -->
         <json-schema-validator.version>1.5.9</json-schema-validator.version>
