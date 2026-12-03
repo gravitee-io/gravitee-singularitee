@@ -31,9 +31,19 @@ class EncoderInputLimitTest {
 
   @Test
   void the_limit_is_the_smaller_of_batch_and_ubatch() {
-    assertThat(EncoderInputLimit.maxInputTokens(2048, 512)).isEqualTo(512);
-    assertThat(EncoderInputLimit.maxInputTokens(256, 512)).isEqualTo(256);
-    assertThat(EncoderInputLimit.maxInputTokens(512, 512)).isEqualTo(512);
+    assertThat(EncoderInputLimit.maxInputTokens(2048, 512, 8192)).isEqualTo(512);
+    assertThat(EncoderInputLimit.maxInputTokens(256, 512, 8192)).isEqualTo(256);
+  }
+
+  @Test
+  void a_batch_wider_than_the_training_context_is_capped_at_it() {
+    // bge-small (n_ctx_train 512) with n_batch/n_ubatch 2048: 513 tokens aborted the process.
+    assertThat(EncoderInputLimit.maxInputTokens(2048, 2048, 512)).isEqualTo(512);
+  }
+
+  @Test
+  void an_undeclared_training_context_is_ignored() {
+    assertThat(EncoderInputLimit.maxInputTokens(2048, 1024, 0)).isEqualTo(1024);
   }
 
   @Test

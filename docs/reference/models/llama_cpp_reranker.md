@@ -62,10 +62,12 @@ file to download from `name`.
 - **The GGUF must carry a classifier head.** A plain causal LM converted to GGUF has no
   RANK output and fails at load.
 - **Long pairs are rejected, not split.** The formatted (query, document) pair is decoded
-  as one batch, so it may hold at most the smaller of `n_batch` and `n_ubatch` (llama.cpp
-  caps `n_batch` at `n_ctx` for causal models). A longer pair fails with `INVALID_ARGUMENT`
-  (HTTP 400) before it reaches llama.cpp, whose own check would abort the process. Raise both
-  to accept longer documents, or use `onnx_reranker`, which splits them.
+  as one batch, so it may hold at most the smallest of `n_batch`, `n_ubatch` and the model's
+  training context (`n_ctx_train` in the GGUF; llama.cpp also caps `n_batch` at `n_ctx` for
+  causal models). A longer pair fails with `INVALID_ARGUMENT` (HTTP 400) before it reaches
+  llama.cpp, whose own checks would abort the process. Raise `n_batch` and `n_ubatch` to
+  accept longer documents, up to the training context, or use `onnx_reranker`, which splits
+  them.
 - **`LOGIT` is ordering only**; scores are not comparable across models.
 - **What gets downloaded.** Exactly the model-level `llama_cpp.path` from `name`;
   `download.exclude` has no effect on this type.

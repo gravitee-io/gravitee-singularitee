@@ -66,10 +66,11 @@ file to download from `name`; `YamlWorkspaceLoader` reads the file name from tha
 - **Memory is `n_ctx x n_seq_max`** plus the weights, as for `llama_cpp`; encoders are small
   so the default `512 x 8` is cheap.
 - **Long inputs are rejected, not split.** One input is decoded as one batch, so it may
-  hold at most the smaller of `n_batch` and `n_ubatch` (llama.cpp caps `n_batch` at `n_ctx`
-  for causal models). A longer input fails with `INVALID_ARGUMENT` (HTTP 400) before it
-  reaches llama.cpp, whose own check would abort the process. Raise both to accept
-  longer inputs, or use `onnx_embedding`, which splits them.
+  hold at most the smallest of `n_batch`, `n_ubatch` and the model's training context
+  (`n_ctx_train` in the GGUF; llama.cpp also caps `n_batch` at `n_ctx` for causal models).
+  A longer input fails with `INVALID_ARGUMENT` (HTTP 400) before it reaches llama.cpp, whose
+  own checks would abort the process. Raise `n_batch` and `n_ubatch` to accept longer
+  inputs, up to the training context, or use `onnx_embedding`, which splits them.
 - **What gets downloaded.** Exactly the model-level `llama_cpp.path` from `name`, cached
   under `<cache>/<org>/<model>/`. `download.exclude` has no effect on this type.
 - **Same distribution flavour as `llama_cpp`.** The factory is registered when llamaj.cpp

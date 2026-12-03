@@ -105,7 +105,11 @@ public abstract class LlamaCppInference<INPUT, OUTPUT>
     this.context = new LlamaContext(arena, model, contextParams);
     this.vocab = new LlamaVocab(model);
     this.tokenizer = new LlamaTokenizer(vocab, context);
-    this.maxInputTokens = EncoderInputLimit.maxInputTokens(context.nBatch(), context.nUBatch());
+    this.maxInputTokens = EncoderInputLimit.maxInputTokens(
+      context.nBatch(),
+      context.nUBatch(),
+      model.nCtxTrain()
+    );
   }
 
   /**

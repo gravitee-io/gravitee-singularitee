@@ -21,8 +21,10 @@ import io.gravitee.singularitee.inference.api.ClientFacingException;
  * Input length limit for a pooled llama.cpp decode.
  *
  * <p>An encoder input goes to llama.cpp as one batch. llama.cpp asserts that a batch fits
- * {@code n_batch} and {@code n_ubatch}, and a failed assert aborts the whole process instead of
- * returning an error, so an oversized input must be refused before it reaches the native call.
+ * {@code n_batch} and {@code n_ubatch}, and that every position has a row in the model's position
+ * embeddings ({@code n_ctx_train} rows for absolute-position encoders such as BERT). A failed assert
+ * aborts the whole process instead of returning an error, so an oversized input must be refused
+ * before it reaches the native call.
  * Kept apart from {@link LlamaCppInference}, whose static initializer loads the native backend.
  *
  * @author GraviteeSource Team
@@ -32,12 +34,14 @@ final class EncoderInputLimit {
   private EncoderInputLimit() {}
 
   /**
-   * The most tokens one input may hold: the smaller of the context's effective {@code n_batch} and
-   * {@code n_ubatch}. llama.cpp already caps {@code n_batch} at {@code n_ctx} for causal models; a
+   * The most tokens one input may hold: the smallest of the context's effective {@code n_batch} and
+   * {@code n_ubatch} and the model's training context {@code nCtxTrain} (ignored when the GGUF does
+   * not declare one). llama.cpp already caps {@code n_batch} at {@code n_ctx} for causal models; a
    * batch that only overflows the KV cache makes decode return an error, not abort.
    */
-  static int maxInputTokens(int nBatch, int nUBatch) {
-    return Math.min(nBatch, nUBatch);
+  static int maxInputTokens(int nBatch, int nUBatch, int nCtxTrain) {
+    int limit = Math.min(nBatch, nUBatch);
+    return nCtxTrain > 0 ? Math.min(limit, nCtxTrain) : limit;
   }
 
   /** Refuses, as a client error, an input of {@code tokens} tokens over {@code limit}. */
