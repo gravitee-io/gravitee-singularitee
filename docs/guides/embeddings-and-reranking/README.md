@@ -179,7 +179,8 @@ Keys used in this guide. Full lists: [onnx_embedding](../../reference/models/onn
 
 ## Notes
 
-- Long input is split on semantic boundaries and recombined: embeddings take a token-weighted mean of chunk vectors (re-normalised when `normalize: true`); rerankers score each chunk and keep the maximum; token counts in `usage` sum the chunks.
+- ONNX models split long input on semantic boundaries and recombine it: embeddings take a token-weighted mean of chunk vectors (re-normalised when `normalize: true`); rerankers score each chunk and keep the maximum; token counts in `usage` sum the chunks.
+- llama.cpp models do not split: an input (or formatted query/document pair) longer than the smaller of `n_batch` and `n_ubatch` is a 400 (`INVALID_ARGUMENT` on gRPC).
 - `TextRerank` and `/v1/rerank` accept an embedding model too: they then fall back to embed-and-cosine. A model that is neither fails with "neither an embedding nor a reranker model".
 - `top_k: 0` (the default) returns every document, sorted by score.
 - `LOGIT` scoring gives raw scores: comparable within one call, not across models. An unrecognised `scoring` value silently falls back to auto-detection.
