@@ -42,9 +42,9 @@ Nested `llama_cpp:` keys the factory forwards (`LlamaCppRerankerFactory`):
 
 | Key | Type | Default | Purpose |
 | --- | --- | --- | --- |
-| `n_ctx` | int | `512` | Context window for the concatenated pair; longer documents are split against it. |
-| `n_batch` | int | `512` | Logical batch size. |
-| `n_ubatch` | int | `512` | Physical micro-batch size. |
+| `n_ctx` | int | `512` | Context window for the concatenated pair, shared by `n_seq_max` sequences. |
+| `n_batch` | int | `512` | Logical batch size. Bounds the input length (see Notes). |
+| `n_ubatch` | int | `512` | Physical micro-batch size. Bounds the input length (see Notes). |
 | `n_seq_max` | int | `8` | Parallel sequences. |
 | `n_gpu_layers` | int | `999` | Layers offloaded to the GPU. |
 | `n_threads` | int | llama.cpp default (`4`) | CPU threads to decode a single token; inputs are almost always longer. `0` or negative keeps the default. |
@@ -61,8 +61,11 @@ file to download from `name`.
 
 - **The GGUF must carry a classifier head.** A plain causal LM converted to GGUF has no
   RANK output and fails at load.
-- **Scoring per chunk, maximum per document.** A document longer than `n_ctx` minus the
-  query is split; the document's score is the maximum over its chunks.
+- **Long pairs are rejected, not split.** The formatted (query, document) pair is decoded
+  as one batch, so it may hold at most the smaller of `n_batch` and `n_ubatch` (llama.cpp
+  caps `n_batch` at `n_ctx` for causal models). A longer pair fails with `INVALID_ARGUMENT`
+  (HTTP 400) before it reaches llama.cpp, whose own check would abort the process. Raise both
+  to accept longer documents, or use `onnx_reranker`, which splits them.
 - **`LOGIT` is ordering only**; scores are not comparable across models.
 - **What gets downloaded.** Exactly the model-level `llama_cpp.path` from `name`;
   `download.exclude` has no effect on this type.
