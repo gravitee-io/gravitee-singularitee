@@ -104,20 +104,29 @@ public final class SingulariteeServer implements AutoCloseable {
     return server;
   }
 
-  /** POSTs a JSON body to a path under the base URL and returns the parsed 200 answer. */
-  public JsonNode post(String path, JsonNode body) throws IOException, InterruptedException {
+  /** A status code and its parsed JSON body. */
+  public record Answer(int status, JsonNode body) {}
+
+  /** POSTs a JSON body to a path under the base URL and returns the answer, whatever its status. */
+  public Answer send(String path, JsonNode body) throws IOException, InterruptedException {
     var request = HttpRequest.newBuilder(URI.create(baseUrl + path))
       .timeout(REQUEST_TIMEOUT)
       .header("Content-Type", "application/json")
       .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
       .build();
     var response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-    if (response.statusCode() != 200) {
+    return new Answer(response.statusCode(), MAPPER.readTree(response.body()));
+  }
+
+  /** POSTs a JSON body to a path under the base URL and returns the parsed 200 answer. */
+  public JsonNode post(String path, JsonNode body) throws IOException, InterruptedException {
+    Answer answer = send(path, body);
+    if (answer.status() != 200) {
       throw new IllegalStateException(
-        "POST " + path + " answered " + response.statusCode() + ": " + response.body()
+        "POST " + path + " answered " + answer.status() + ": " + answer.body()
       );
     }
-    return MAPPER.readTree(response.body());
+    return answer.body();
   }
 
   /** The first result of {@code POST /v1/classify} for one input. */
@@ -133,6 +142,17 @@ public final class SingulariteeServer implements AutoCloseable {
       .put("input", input)
       .put("store", false);
     return post("/v1/responses", body);
+  }
+
+  /** {@code POST /v1/embeddings} for one input, whatever its status. */
+  public Answer embed(String model, String input) throws IOException, InterruptedException {
+    ObjectNode body = MAPPER.createObjectNode().put("model", model).put("input", input);
+    return send("/v1/embeddings", body);
+  }
+
+  /** Whether the server process is still running; always {@code true} for an attached server. */
+  public boolean isAlive() {
+    return process == null || process.isAlive();
   }
 
   /** Whether {@code /v1/models} lists {@code id}. */
