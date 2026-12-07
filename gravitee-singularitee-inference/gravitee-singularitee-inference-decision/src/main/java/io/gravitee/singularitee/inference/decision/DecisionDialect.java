@@ -41,7 +41,8 @@ sealed interface DecisionDialect
    */
   static DecisionDialect of(DecisionFamily family, boolean reverse) {
     return switch (family) {
-      // decision3 reaches here only from a GGUF: a label family there, its runtime's on vLLM.
+      // Only a GGUF (vllm-d3) brings decision3 here, and it is a label family; the vLLM backend
+      // serves decision3 through its own runtime and never reaches this runner.
       case OPENJEV, NIMBLE, CUSTOM, DECISION3 -> new LabelDialect(
         family,
         reverse && family == DecisionFamily.CUSTOM
