@@ -37,7 +37,7 @@ class EncoderInputLimitTest {
 
   @Test
   void a_batch_wider_than_the_training_context_is_capped_at_it() {
-    // bge-small (n_ctx_train 512) with n_batch/n_ubatch 2048: 513 tokens aborted the process.
+    // An absolute-position encoder has n_ctx_train position rows, however wide its batch.
     assertThat(EncoderInputLimit.maxInputTokens(2048, 2048, 512)).isEqualTo(512);
   }
 

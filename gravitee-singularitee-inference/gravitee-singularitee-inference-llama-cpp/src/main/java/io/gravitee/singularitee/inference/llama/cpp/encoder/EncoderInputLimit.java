@@ -36,8 +36,8 @@ final class EncoderInputLimit {
   /**
    * The most tokens one input may hold: the smallest of the context's effective {@code n_batch} and
    * {@code n_ubatch} and the model's training context {@code nCtxTrain} (ignored when the GGUF does
-   * not declare one). llama.cpp already caps {@code n_batch} at {@code n_ctx} for causal models; a
-   * batch that only overflows the KV cache makes decode return an error, not abort.
+   * not declare one). {@code n_ubatch} binds causal models too: llama.cpp pools each micro-batch on
+   * its own, so a split input would pool only its last one.
    */
   static int maxInputTokens(int nBatch, int nUBatch, int nCtxTrain) {
     int limit = Math.min(nBatch, nUBatch);

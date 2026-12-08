@@ -83,6 +83,9 @@ public abstract class LlamaCppInference<INPUT, OUTPUT>
     this.model = new LlamaModel(arena, config.modelPath(), modelParams);
 
     var contextParams = new LlamaContextParams(arena).embeddings(true).nCtx(config.nCtx());
+    // One input decodes on sequence 0 with the cache cleared: give it the whole KV cache, or a
+    // causal model is limited to n_ctx / n_seq_max tokens, below maxInputTokens.
+    contextParams.kvUnified(true);
 
     if (config.nThreads() > 0) contextParams.nThreads(config.nThreads());
     if (config.nThreadsBatch() > 0) contextParams.nThreadsBatch(config.nThreadsBatch());
