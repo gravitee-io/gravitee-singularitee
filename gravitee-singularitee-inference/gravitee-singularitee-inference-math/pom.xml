@@ -34,7 +34,7 @@
 
     <properties>
         <commons-math3.version>3.6.1</commons-math3.version>
-        <oshi-core.version>6.8.2</oshi-core.version>
+        <oshi-core.version>7.8.2</oshi-core.version>
     </properties>
 
     <modules>

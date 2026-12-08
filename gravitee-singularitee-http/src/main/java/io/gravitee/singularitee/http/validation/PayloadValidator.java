@@ -16,16 +16,17 @@
 package io.gravitee.singularitee.http.validation;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.networknt.schema.JsonSchema;
-import com.networknt.schema.JsonSchemaFactory;
-import com.networknt.schema.SpecVersion;
-import com.networknt.schema.ValidationMessage;
+import com.networknt.schema.Error;
+import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SchemaRegistryConfig;
+import com.networknt.schema.SpecificationVersion;
+import com.networknt.schema.path.PathType;
 import io.gravitee.singularitee.http.json.Utils;
 import java.io.InputStream;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Validates inbound request payloads against per-endpoint JSON schemas (Draft 2020-12) loaded once
@@ -37,7 +38,7 @@ public final class PayloadValidator {
 
   public static final PayloadValidator INSTANCE = new PayloadValidator();
 
-  private final Map<SchemaName, JsonSchema> schemas = new EnumMap<>(SchemaName.class);
+  private final Map<SchemaName, Schema> schemas = new EnumMap<>(SchemaName.class);
 
   private PayloadValidator() {
     try (InputStream in = PayloadValidator.class.getResourceAsStream("/llm-schemas.json")) {
@@ -45,13 +46,20 @@ public final class PayloadValidator {
         throw new IllegalStateException("/llm-schemas.json not found on the classpath");
       }
       JsonNode root = Utils.OBJECT_MAPPER.get().readTree(in);
-      JsonSchemaFactory factory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012);
+      // JSONPath instance locations ("$.messages") keep the client-facing error text stable.
+      SchemaRegistry registry = SchemaRegistry.withDefaultDialect(
+        SpecificationVersion.DRAFT_2020_12,
+        builder ->
+          builder.schemaRegistryConfig(
+            SchemaRegistryConfig.builder().pathType(PathType.JSON_PATH).build()
+          )
+      );
       for (SchemaName name : SchemaName.values()) {
         JsonNode node = root.at(name.pointer());
         if (node.isMissingNode()) {
           throw new IllegalStateException("Missing schema definition: " + name.pointer());
         }
-        schemas.put(name, factory.getSchema(node));
+        schemas.put(name, registry.getSchema(node));
       }
     } catch (Exception e) {
       throw new IllegalStateException("Failed to load /llm-schemas.json", e);
@@ -60,14 +68,18 @@ public final class PayloadValidator {
 
   /** Returns the (sorted, de-duplicated) validation error messages, or an empty list if valid. */
   public List<String> validate(SchemaName name, JsonNode payload) {
-    JsonSchema schema = schemas.get(name);
+    Schema schema = schemas.get(name);
     if (schema == null) {
       return List.of();
     }
-    Set<ValidationMessage> messages = schema.validate(payload);
-    if (messages.isEmpty()) {
+    List<Error> errors = schema.validate(payload);
+    if (errors.isEmpty()) {
       return List.of();
     }
-    return messages.stream().map(ValidationMessage::getMessage).distinct().sorted().toList();
+    return errors.stream().map(PayloadValidator::describe).distinct().sorted().toList();
+  }
+
+  private static String describe(Error error) {
+    return error.getInstanceLocation() + ": " + error.getMessage();
   }
 }

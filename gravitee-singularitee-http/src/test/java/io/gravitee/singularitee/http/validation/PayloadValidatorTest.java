@@ -47,6 +47,29 @@ class PayloadValidatorTest {
   }
 
   @Test
+  void messagesCarryJsonPathLocation() throws Exception {
+    assertThat(
+      PayloadValidator.INSTANCE.validate(
+        SchemaName.SIMILARITY,
+        json("{\"model\":1,\"input\":\"hi\"}")
+      )
+    ).containsExactly(
+      "$.model: integer found, string expected",
+      "$: required property 'candidates' not found"
+    );
+    assertThat(
+      PayloadValidator.INSTANCE.validate(
+        SchemaName.CHAT,
+        json(
+          "{\"model\":\"m\",\"messages\":[{\"role\":\"user\"}],\"reasoning\":{\"effort\":\"x\"}}"
+        )
+      )
+    ).containsExactly(
+      "$.reasoning.effort: does not have a value in the enumeration [\"minimal\", \"low\", \"medium\", \"high\"]"
+    );
+  }
+
+  @Test
   void chatMessagesWrongTypeFails() throws Exception {
     assertThat(
       PayloadValidator.INSTANCE.validate(

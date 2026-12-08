@@ -32,8 +32,7 @@
     <description>ONNX implementation of the Inference API</description>
 
     <properties>
-        <jackson-databind.version>2.19.0</jackson-databind.version>
-        <ai.djl.version>0.36.0</ai.djl.version>
+        <ai.djl.version>0.41.0</ai.djl.version>
     </properties>
 
     <dependencies>
@@ -59,7 +58,6 @@
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
-            <version>${jackson-databind.version}</version>
         </dependency>
 
         <dependency>
