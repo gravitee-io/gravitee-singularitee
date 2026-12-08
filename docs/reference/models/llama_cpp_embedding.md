@@ -63,8 +63,8 @@ file to download from `name`; `YamlWorkspaceLoader` reads the file name from tha
 - **Pooling is a load-time choice.** For llama.cpp encoders the pooling type is a context
   parameter of the GGUF load, not a post-processing option; set it to what the model card
   says. Without a pooling type the model's own metadata applies.
-- **Memory is `n_ctx x n_seq_max`** plus the weights, as for `llama_cpp`; encoders are small
-  so the default `512 x 8` is cheap.
+- **Memory is `n_ctx`** KV cells plus the weights, whatever `n_seq_max` is: the encoder
+  context uses one KV cache for all sequences. BERT-style encoders allocate none.
 - **Long inputs are rejected, not split.** One input is decoded as one batch, so it may
   hold at most the smallest of `n_batch`, `n_ubatch` and the model's training context
   (`n_ctx_train` in the GGUF; llama.cpp also caps `n_batch` at `n_ctx` for causal models).

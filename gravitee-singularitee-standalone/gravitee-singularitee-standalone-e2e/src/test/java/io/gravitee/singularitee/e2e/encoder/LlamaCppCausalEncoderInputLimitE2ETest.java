@@ -76,6 +76,14 @@ class LlamaCppCausalEncoderInputLimitE2ETest {
   }
 
   @Test
+  void an_input_of_exactly_the_announced_limit_is_embedded() throws Exception {
+    var answer = server.embed(MODEL, words(512));
+
+    assertThat(answer.status()).as(answer.body().toString()).isEqualTo(200);
+    assertThat(answer.body().path("usage").path("prompt_tokens").asInt()).isEqualTo(512);
+  }
+
+  @Test
   void an_input_over_the_context_is_a_bad_request() throws Exception {
     var answer = server.embed(MODEL, words(600));
 
