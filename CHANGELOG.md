@@ -1,3 +1,10 @@
+## [1.13.3](https://github.com/gravitee-io/gravitee-singularitee/compare/1.13.2...1.13.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** bump maven dependencies and port json-schema-validator to 2.x ([75dee72](https://github.com/gravitee-io/gravitee-singularitee/commit/75dee7262dbe08ac749617ea79c9cc1fef0e6f6c))
+
 ## [1.13.2](https://github.com/gravitee-io/gravitee-singularitee/compare/1.13.1...1.13.2) (2026-12-08)
 
 
