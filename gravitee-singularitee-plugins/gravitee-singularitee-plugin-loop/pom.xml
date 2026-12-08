@@ -31,6 +31,10 @@
     <name>Gravitee.io - Singularitee - Plugin - Loop</name>
     <description>The loop pipeline step: executor, config codec and tests. Core OSS step, always shipped.</description>
 
+    <properties>
+        <publish-folder-path>gravitee-singularitee/plugins/steps</publish-folder-path>
+    </properties>
+
     <dependencies>
         <!-- Test-only: the concrete template renderer the executor is handed at runtime.
              Never bundled in the plugin zip; the platform supplies it in lib/. -->
