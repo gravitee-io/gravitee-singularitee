@@ -1,3 +1,10 @@
+## [1.13.2](https://github.com/gravitee-io/gravitee-singularitee/compare/1.13.1...1.13.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **llama-cpp:** cap encoder batch input to model training context ([#33](https://github.com/gravitee-io/gravitee-singularitee/issues/33)) ([68ee7c4](https://github.com/gravitee-io/gravitee-singularitee/commit/68ee7c4538f590d1927795816f8a6c3ee5d243da))
+
 ## [1.13.1](https://github.com/gravitee-io/gravitee-singularitee/compare/1.13.0...1.13.1) (2026-12-08)
 
 
