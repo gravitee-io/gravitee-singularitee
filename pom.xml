@@ -40,7 +40,7 @@
         <maven.compiler.release>25</maven.compiler.release>
 
         <!-- Gravitee ecosystem -->
-        <gravitee-bom.version>9.0.11</gravitee-bom.version>
+        <gravitee-bom.version>9.0.12</gravitee-bom.version>
         <!-- The plugin framework version gravitee-node 9.18.0 pins; step plugins are gravitee plugins. -->
         <gravitee-plugin.version>4.2.1</gravitee-plugin.version>
         <gravitee-node.version>9.18.0</gravitee-node.version>
