@@ -104,6 +104,8 @@
             <outputDirectory>lib/ext</outputDirectory>
             <excludes>
                 <exclude>io.gravitee.*:*:jar</exclude>
+                <!-- the step plugin zips belong in plugins/ only -->
+                <exclude>io.gravitee.singularitee:*:zip</exclude>
             </excludes>
         </dependencySet>
     </dependencySets>
