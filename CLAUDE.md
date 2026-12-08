@@ -261,7 +261,10 @@ passes here and only fails at boot.
 **End-to-end tests** (`gravitee-singularitee-standalone-e2e`) boot the built distribution through
 `run-server.sh` on a workspace of their own and drive it over HTTP, one test class per backend
 over a shared contract (`SpanOffsetsContract`: span offsets, `token`, guard redaction), plus
-`LlamaCppDecision3E2ETest` (`/v1/decisions` on a Decision 3.0 GGUF). They are
+`LlamaCppDecision3E2ETest` (`/v1/decisions` on a Decision 3.0 GGUF),
+`LlamaCppEncoderInputLimitE2ETest` (an over-long llama.cpp encoder input is a 400, not a process
+abort) and `LlamaCppCausalEncoderInputLimitE2ETest` (a causal embedder accepts an input up to the
+limit it announces). They are
 opt-in: the module skips its tests unless the `e2e` profile is on (`task test:e2e` sets it), so
 `mvn test` never boots a server. Under the profile a backend runs only when its model is already
 in the models directory, or when `SINGULARITEE_E2E` names it, which also lets the server download
@@ -275,7 +278,7 @@ SINGULARITEE_E2E_URL=http://gpu-host:8080 task test:e2e       # a server that is
 ```
 
 Keys: `regex`, `onnx`, `gliner-onnx`, `gliner-llamacpp`, `llm-llamacpp`, `llm-vllm`,
-`decision3-llamacpp`, or `all`.
+`decision3-llamacpp`, `embed-llamacpp`, or `all`.
 `regex` needs no model, so it runs only when named. `GRAVITEE_AI_MODELS_PATH` moves the models
 directory, `SINGULARITEE_E2E_BOOT_TIMEOUT` (seconds, default 900) bounds a boot, and server logs
 land in the module's `target/e2e-logs/`. `llm-vllm` is untested on macOS.

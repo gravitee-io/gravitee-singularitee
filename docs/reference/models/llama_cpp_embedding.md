@@ -42,9 +42,9 @@ Nested `llama_cpp:` keys the factory forwards, with the encoder defaults
 
 | Key | Type | Default | Purpose |
 | --- | --- | --- | --- |
-| `n_ctx` | int | `512` | Context window per sequence; inputs beyond it are split and recombined. |
-| `n_batch` | int | `512` | Logical batch size. |
-| `n_ubatch` | int | `512` | Physical micro-batch size. |
+| `n_ctx` | int | `512` | Context window, shared by `n_seq_max` sequences. |
+| `n_batch` | int | `512` | Logical batch size. Bounds the input length (see Notes). |
+| `n_ubatch` | int | `512` | Physical micro-batch size. Bounds the input length (see Notes). |
 | `n_seq_max` | int | `8` | Parallel sequences. |
 | `n_gpu_layers` | int | `999` | Layers offloaded to the GPU. |
 | `n_threads` | int | llama.cpp default (`4`) | CPU threads to decode a single token; inputs are almost always longer. `0` or negative keeps the default. |
@@ -63,10 +63,14 @@ file to download from `name`; `YamlWorkspaceLoader` reads the file name from tha
 - **Pooling is a load-time choice.** For llama.cpp encoders the pooling type is a context
   parameter of the GGUF load, not a post-processing option; set it to what the model card
   says. Without a pooling type the model's own metadata applies.
-- **Memory is `n_ctx x n_seq_max`** plus the weights, as for `llama_cpp`; encoders are small
-  so the default `512 x 8` is cheap.
-- **Long inputs** are split on semantic boundaries and reduced to a token-weighted mean,
-  same as the ONNX embedder.
+- **Memory is `n_ctx`** KV cells plus the weights, whatever `n_seq_max` is: the encoder
+  context uses one KV cache for all sequences. BERT-style encoders allocate none.
+- **Long inputs are rejected, not split.** One input is decoded as one batch, so it may
+  hold at most the smallest of `n_batch`, `n_ubatch` and the model's training context
+  (`n_ctx_train` in the GGUF; llama.cpp also caps `n_batch` at `n_ctx` for causal models).
+  A longer input fails with `INVALID_ARGUMENT` (HTTP 400) before it reaches llama.cpp, whose
+  own checks would abort the process. Raise `n_batch` and `n_ubatch` to accept longer
+  inputs, up to the training context, or use `onnx_embedding`, which splits them.
 - **What gets downloaded.** Exactly the model-level `llama_cpp.path` from `name`, cached
   under `<cache>/<org>/<model>/`. `download.exclude` has no effect on this type.
 - **Same distribution flavour as `llama_cpp`.** The factory is registered when llamaj.cpp

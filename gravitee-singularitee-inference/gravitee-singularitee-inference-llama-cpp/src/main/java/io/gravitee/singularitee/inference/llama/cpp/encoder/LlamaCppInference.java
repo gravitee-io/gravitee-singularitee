@@ -57,6 +57,8 @@ public abstract class LlamaCppInference<INPUT, OUTPUT>
   protected final LlamaContext context;
   protected final LlamaVocab vocab;
   protected final LlamaTokenizer tokenizer;
+  /** Most tokens one input may hold: llama.cpp aborts the process on a larger batch. */
+  protected final int maxInputTokens;
 
   protected LlamaCppInference(ModelConfig config) {
     super(config);
@@ -81,6 +83,9 @@ public abstract class LlamaCppInference<INPUT, OUTPUT>
     this.model = new LlamaModel(arena, config.modelPath(), modelParams);
 
     var contextParams = new LlamaContextParams(arena).embeddings(true).nCtx(config.nCtx());
+    // One input decodes on sequence 0 with the cache cleared: give it the whole KV cache, or a
+    // causal model is limited to n_ctx / n_seq_max tokens, below maxInputTokens.
+    contextParams.kvUnified(true);
 
     if (config.nThreads() > 0) contextParams.nThreads(config.nThreads());
     if (config.nThreadsBatch() > 0) contextParams.nThreadsBatch(config.nThreadsBatch());
@@ -103,18 +108,25 @@ public abstract class LlamaCppInference<INPUT, OUTPUT>
     this.context = new LlamaContext(arena, model, contextParams);
     this.vocab = new LlamaVocab(model);
     this.tokenizer = new LlamaTokenizer(vocab, context);
+    this.maxInputTokens = EncoderInputLimit.maxInputTokens(
+      context.nBatch(),
+      context.nUBatch(),
+      model.nCtxTrain()
+    );
   }
 
   /**
    * Tokenizes text, packs all tokens into a single batch with all tokens marked as
    * outputs (required for pooling), decodes, and returns the pooled embedding via
    * {@link LlamaContext#getEmbeddingsSeq(int)}. Clears the KV cache first, so calls must
-   * not overlap on one context.
+   * not overlap on one context. An input longer than {@link #maxInputTokens} is rejected before
+   * it reaches llama.cpp.
    */
   protected float[] decodePooled(String text, int seqId) {
     context.clearCache();
     try (Arena local = Arena.ofConfined()) {
       var tokenized = tokenizer.tokenize(local, text);
+      EncoderInputLimit.check(tokenized.size(), maxInputTokens);
       var batch = new LlamaBatch(local, tokenized.size(), 0, 1);
       batch.enableCache();
       for (int i = 0; i < tokenized.size(); i++) {
