@@ -1,0 +1,12 @@
+# Decision 3.0 from a GGUF (decision type vllm-d3) on llama.cpp.
+workspace:
+  name: e2e-decisions-decision3-llamacpp
+
+  models:
+    - id: decider
+      name: ggml-org/vllm-d3-nano-GGUF
+      type: llama_cpp_decision
+      memory_check: disabled
+      llama_cpp_decision:
+        path: vllm-d3-nano-Q8_0.gguf
+        n_ctx: 4096

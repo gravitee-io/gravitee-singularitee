@@ -41,7 +41,9 @@ sealed interface DecisionDialect
    */
   static DecisionDialect of(DecisionFamily family, boolean reverse) {
     return switch (family) {
-      case OPENJEV, NIMBLE, CUSTOM -> new LabelDialect(
+      // Only a GGUF (vllm-d3) brings decision3 here, and it is a label family; the vLLM backend
+      // serves decision3 through its own runtime and never reaches this runner.
+      case OPENJEV, NIMBLE, CUSTOM, DECISION3 -> new LabelDialect(
         family,
         reverse && family == DecisionFamily.CUSTOM
       );
@@ -49,7 +51,7 @@ sealed interface DecisionDialect
       case KEV -> new KevDialect();
       case LAYA -> new LayaDialect();
       case CLEF -> new ClefDialect();
-      case DECISION1, DECISION2, DECISION3, GLINER -> throw new IllegalArgumentException(
+      case DECISION1, DECISION2, GLINER -> throw new IllegalArgumentException(
         family.wireName() + " models are rendered and scored by their own runtime"
       );
     };

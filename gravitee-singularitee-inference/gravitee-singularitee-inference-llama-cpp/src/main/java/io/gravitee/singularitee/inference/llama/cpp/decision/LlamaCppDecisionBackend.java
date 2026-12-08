@@ -18,6 +18,7 @@ package io.gravitee.singularitee.inference.llama.cpp.decision;
 import io.gravitee.llama.cpp.ClefPrompt;
 import io.gravitee.llama.cpp.DecisionOrder;
 import io.gravitee.llama.cpp.DecisionPrompt;
+import io.gravitee.llama.cpp.DecisionType;
 import io.gravitee.llama.cpp.LabelDecider;
 import io.gravitee.llama.cpp.LayaDecider;
 import io.gravitee.llama.cpp.LayaPrompt;
@@ -121,7 +122,7 @@ public final class LlamaCppDecisionBackend implements DecisionBackend {
     this.pool = new DeciderPool<>(deciders);
 
     LlamaDecider first = deciders.getFirst();
-    this.family = DecisionFamily.valueOf(first.type().name());
+    this.family = familyOf(first.type());
     if (family == DecisionFamily.CLEF && !LlamaExt.decisionAvailable()) {
       close();
       throw new IllegalStateException(
@@ -192,6 +193,18 @@ public final class LlamaCppDecisionBackend implements DecisionBackend {
     String name = config.modelPath().getFileName().toString();
     if (policy == MemoryCheckPolicy.FAIL) throw new InsufficientVramException(name, estimate);
     LOGGER.warn("Memory pre-flight: decision model may not fit: {}", estimate.suggestion());
+  }
+
+  /** The family of a GGUF decision type; {@code vllm-d3} is Decision 3.0, a label family here. */
+  private static DecisionFamily familyOf(DecisionType type) {
+    if (type == DecisionType.VLLM_D3) {
+      return DecisionFamily.DECISION3;
+    }
+    try {
+      return DecisionFamily.valueOf(type.name());
+    } catch (IllegalArgumentException e) {
+      throw new IllegalStateException("Unsupported decision model type: " + type.metaName(), e);
+    }
   }
 
   @Override
