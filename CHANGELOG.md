@@ -1,3 +1,10 @@
+## [1.13.1](https://github.com/gravitee-io/gravitee-singularitee/compare/1.13.0...1.13.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **decision:** support DECISION3 as a label dialect for GGUF models ([#34](https://github.com/gravitee-io/gravitee-singularitee/issues/34)) ([9be46b2](https://github.com/gravitee-io/gravitee-singularitee/commit/9be46b2973372a09467b44c546838e8a3d16ee71))
+
 # [1.13.0](https://github.com/gravitee-io/gravitee-singularitee/compare/1.12.3...1.13.0) (2026-11-24)
 
 
