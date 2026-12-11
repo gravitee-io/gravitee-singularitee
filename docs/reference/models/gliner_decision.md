@@ -56,7 +56,7 @@ GLiNER2.5-Decide is exported for the llama.cpp engine by GLiNER4j's `task decide
 
 ## Options
 
-`gliner_decision:` block (`WorkspaceDefinition.GlinerDecisionDef`). The whole block is optional.
+`gliner_decision:` block (`GlinerDefinitions.GlinerDecisionDef`). The whole block is optional.
 
 | Key | Type | Default | Purpose |
 | --- | --- | --- | --- |

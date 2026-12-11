@@ -41,6 +41,15 @@
             <groupId>io.gravitee.singularitee.inference</groupId>
             <artifactId>gravitee-singularitee-inference-api</artifactId>
         </dependency>
+        <!-- GioMaths and Vert.x, handed to engines through EngineServices. -->
+        <dependency>
+            <groupId>io.gravitee.singularitee.inference</groupId>
+            <artifactId>gravitee-singularitee-inference-math-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.vertx</groupId>
+            <artifactId>vertx-rx-java3</artifactId>
+        </dependency>
         <!-- Step plugins are gravitee plugins: registry, manifest and parent-first class loading. -->
         <dependency>
             <groupId>io.gravitee.plugin</groupId>

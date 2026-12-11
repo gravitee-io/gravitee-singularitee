@@ -39,7 +39,7 @@ workspace:
 
 ## Options
 
-`gliner_ner:` block (`WorkspaceDefinition.GlinerNerDef`).
+`gliner_ner:` block (`GlinerDefinitions.GlinerNerDef`).
 
 | Key | Type | Default | Purpose |
 | --- | --- | --- | --- |

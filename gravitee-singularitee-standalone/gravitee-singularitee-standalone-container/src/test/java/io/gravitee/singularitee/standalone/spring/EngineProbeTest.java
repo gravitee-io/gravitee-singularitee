@@ -15,29 +15,29 @@
  */
 package io.gravitee.singularitee.standalone.spring;
 
-import static io.gravitee.singularitee.standalone.spring.SingulariteeConfiguration.GLINER_PROBE;
-import static io.gravitee.singularitee.standalone.spring.SingulariteeConfiguration.LLAMA_CPP_PROBE;
-import static io.gravitee.singularitee.standalone.spring.SingulariteeConfiguration.ONNX_PROBE;
-import static io.gravitee.singularitee.standalone.spring.SingulariteeConfiguration.VLLM_PROBE;
+import static io.gravitee.singularitee.standalone.spring.SingulariteeConfiguration.BUILT_IN_ENGINES;
+import static io.gravitee.singularitee.standalone.spring.SingulariteeConfiguration.instantiate;
 import static io.gravitee.singularitee.standalone.spring.SingulariteeConfiguration.isPresent;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.gravitee.singularitee.plugin.api.EnginePlugin;
+import io.gravitee.singularitee.plugin.api.EnginePlugins;
+import io.gravitee.singularitee.standalone.spring.SingulariteeConfiguration.BuiltInEngine;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Guards the classpath probes that decide which engines a distribution
+ * Guards the built-in engine list that decides which engines a distribution
  * advertises.
  *
- * <p>The failure mode these tests exist for is silent and severe: a probe
- * naming a class that does not exist makes {@code isPresent} return
- * {@code false} forever, so the engine is quietly dropped from <em>every</em>
- * flavour, including the full one, and the only symptom is "no factory for
- * model type" at workspace-load time, far from the cause. A library's package
- * name need not follow its Maven groupId, so this is checked rather than assumed.
+ * <p>The failure mode these tests exist for is silent and severe: a probe or a
+ * plugin name that does not resolve drops the engine from <em>every</em> flavour,
+ * including the full one, and the only symptom is "Unsupported model type" at
+ * workspace-load time, far from the cause. A library's package name need not
+ * follow its Maven groupId, so this is checked rather than assumed.
  *
  * <p>The test module has every engine on its classpath, which is what makes it
- * the right place to assert that all four resolve.
+ * the right place to assert that all of them resolve.
  *
  * @author Rémi SULTAN (remi.sultan at graviteesource.com)
  * @author GraviteeSource Team
@@ -46,15 +46,47 @@ class EngineProbeTest {
 
   @Test
   void every_probe_names_a_class_that_exists() {
-    for (String probe : List.of(LLAMA_CPP_PROBE, VLLM_PROBE, ONNX_PROBE, GLINER_PROBE)) {
-      assertThat(isPresent(probe))
+    for (BuiltInEngine engine : BUILT_IN_ENGINES) {
+      assertThat(isPresent(engine.probeClass()))
         .as(
-          "Probe '%s' does not resolve. The engine it guards would be silently " +
+          "Probe '%s' does not resolve. The %s engine would be silently " +
             "dropped from every distribution flavour; fix the class name or the dependency.",
-          probe
+          engine.probeClass(),
+          engine.name()
         )
         .isTrue();
     }
+  }
+
+  @Test
+  void every_built_in_engine_is_instantiated() {
+    for (BuiltInEngine engine : BUILT_IN_ENGINES) {
+      assertThat(instantiate(engine))
+        .as("The %s engine plugin '%s' does not load", engine.name(), engine.pluginClass())
+        .isPresent();
+    }
+  }
+
+  @Test
+  void the_built_in_engines_serve_every_engine_model_type() {
+    List<EnginePlugin> plugins = BUILT_IN_ENGINES.stream()
+      .flatMap(engine -> instantiate(engine).stream())
+      .toList();
+
+    assertThat(EnginePlugins.assemble(plugins).types()).containsExactlyInAnyOrder(
+      "llama_cpp",
+      "llama_cpp_embedding",
+      "llama_cpp_reranker",
+      "llama_cpp_decision",
+      "onnx_classifier",
+      "onnx_embedding",
+      "onnx_reranker",
+      "gliner_classifier",
+      "gliner_ner",
+      "gliner_decision",
+      "vllm",
+      "vllm_decision"
+    );
   }
 
   @Test
@@ -65,13 +97,34 @@ class EngineProbeTest {
   }
 
   @Test
-  void probes_name_the_third_party_library_not_our_adapter() {
+  void an_engine_whose_library_is_absent_is_left_out() {
+    var engine = new BuiltInEngine(
+      "absent",
+      BUILT_IN_ENGINES.getFirst().pluginClass(),
+      "io.gravitee.does.not.Exist"
+    );
+
+    assertThat(instantiate(engine)).isEmpty();
+  }
+
+  @Test
+  void an_engine_whose_module_is_absent_is_left_out() {
+    var engine = new BuiltInEngine(
+      "absent",
+      "io.gravitee.does.not.ExistPlugin",
+      BUILT_IN_ENGINES.getFirst().probeClass()
+    );
+
+    assertThat(instantiate(engine)).isEmpty();
+  }
+
+  @Test
+  void probes_name_the_third_party_library_not_our_plugin() {
     // Per-engine flavours drop the engine's third-party JAR. Probing one of our
-    // own adapter classes instead would resolve in every flavour and defeat the
+    // own classes instead would resolve in every flavour and defeat the
     // whole mechanism.
-    assertThat(LLAMA_CPP_PROBE).doesNotStartWith("io.gravitee.singularitee");
-    assertThat(VLLM_PROBE).doesNotStartWith("io.gravitee.singularitee");
-    assertThat(ONNX_PROBE).doesNotStartWith("io.gravitee.singularitee");
-    assertThat(GLINER_PROBE).doesNotStartWith("io.gravitee.singularitee");
+    for (BuiltInEngine engine : BUILT_IN_ENGINES) {
+      assertThat(engine.probeClass()).doesNotStartWith("io.gravitee.singularitee");
+    }
   }
 }

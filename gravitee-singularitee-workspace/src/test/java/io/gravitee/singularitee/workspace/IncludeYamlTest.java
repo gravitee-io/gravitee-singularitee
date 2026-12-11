@@ -18,6 +18,7 @@ package io.gravitee.singularitee.workspace;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.gravitee.singularitee.engine.api.model.ModelLoadRequest;
 import io.gravitee.singularitee.plugin.test.TestStepPlugins;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -52,7 +53,9 @@ class IncludeYamlTest {
         mainYaml,
         "workspace:\n  name: w\n  includes:\n    models:\n      - \"" + pattern + "\"\n"
       );
-      assertThatThrownBy(() -> YamlWorkspaceLoader.load(mainYaml, null, TestStepPlugins.codecs()))
+      assertThatThrownBy(() ->
+        YamlWorkspaceLoader.load(mainYaml, null, TestStepPlugins.codecs(), TestEngines.codecs())
+      )
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("resolves outside");
     }
@@ -113,7 +116,12 @@ class IncludeYamlTest {
     Files.writeString(modelsDir.resolve("includes.yaml"), includeContent);
     Files.writeString(pipelinesDir.resolve("includes.yaml"), includeContent);
 
-    var result = YamlWorkspaceLoader.load(mainYaml, null, TestStepPlugins.codecs());
+    var result = YamlWorkspaceLoader.load(
+      mainYaml,
+      null,
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
+    );
 
     assertThat(result.models()).hasSize(2);
     var modelIds = result.models().stream().map(ModelLoadRequest::modelId).toList();
@@ -146,7 +154,12 @@ class IncludeYamlTest {
       """
     );
 
-    var result = YamlWorkspaceLoader.load(mainYaml, null, TestStepPlugins.codecs());
+    var result = YamlWorkspaceLoader.load(
+      mainYaml,
+      null,
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
+    );
     assertThat(result.models()).hasSize(1);
     assertThat(result.models().get(0).modelId()).isEqualTo("main-only-model");
   }
@@ -205,7 +218,12 @@ class IncludeYamlTest {
       """
     );
 
-    var result = YamlWorkspaceLoader.load(mainYaml, null, TestStepPlugins.codecs());
+    var result = YamlWorkspaceLoader.load(
+      mainYaml,
+      null,
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
+    );
     assertThat(result.models()).hasSize(1);
     assertThat(result.pipelines()).hasSize(1);
     assertThat(result.models().get(0).modelId()).isEqualTo("model-from-include1");
@@ -250,7 +268,7 @@ class IncludeYamlTest {
       """
     );
 
-    var result = YamlWorkspaceLoader.load(ws, null, TestStepPlugins.codecs());
+    var result = YamlWorkspaceLoader.load(ws, null, TestStepPlugins.codecs(), TestEngines.codecs());
     assertThat(result.pipelines()).hasSize(1);
     assertThat(inferConfig(result).rawTemplate()).isEqualTo("Hello, {{ name }}!");
   }
@@ -300,7 +318,7 @@ class IncludeYamlTest {
       """
     );
 
-    var result = YamlWorkspaceLoader.load(ws, null, TestStepPlugins.codecs());
+    var result = YamlWorkspaceLoader.load(ws, null, TestStepPlugins.codecs(), TestEngines.codecs());
     assertThat(inferConfig(result).rawTemplate()).isEqualTo("Hi {{ user }}!");
   }
 
@@ -341,7 +359,7 @@ class IncludeYamlTest {
       """
     );
 
-    var result = YamlWorkspaceLoader.load(ws, null, TestStepPlugins.codecs());
+    var result = YamlWorkspaceLoader.load(ws, null, TestStepPlugins.codecs(), TestEngines.codecs());
     assertThat(inferConfig(result).rawTemplate()).isEqualTo("Answer: {{ answer }}");
   }
 
@@ -376,7 +394,7 @@ class IncludeYamlTest {
     );
 
     assertThatThrownBy(() ->
-      YamlWorkspaceLoader.load(ws, null, TestStepPlugins.codecs())
+      YamlWorkspaceLoader.load(ws, null, TestStepPlugins.codecs(), TestEngines.codecs())
     ).hasMessageContaining("does-not-exist");
   }
 }

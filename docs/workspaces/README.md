@@ -24,7 +24,7 @@ Per-type and per-step keys are documented once, in the reference:
 - `YamlWorkspaceLoader`: parses the file, resolves includes and globs, builds the template and tag registries, validates ids and publication metadata, and produces model-load requests and pipeline definitions.
 - `ModelDefinition`: one `models:` entry; `PipelineDefinition` and `StepDefinition`: one `pipelines:` entry and its steps; `TemplateDefinition`: one `templates:` entry; `TagsDef`: one `tags:` entry.
 - `RemoteConfig` / `RemoteEndpoint`: the `remote:` block.
-- `ModelType`: every `type:` string (parsed case-insensitively) and its mapping to a proto `ModelLoadRequest`.
+- `CoreModelType`: the `type:` strings the platform serves itself (the `remote_*` proxies, `regex`, `composite_classifier`, `llm_token_classifier`). Every other type belongs to an engine, whose `ModelConfigCodec` maps the entry's engine blocks to the configuration of a `ModelLoadRequest`. Types are matched case-insensitively.
 - `Publication`: the closed sets for `task:` and `modalities:`.
 - `MemoryCheckPolicyType`: `fail`, `warn`, `disabled`.
 
@@ -212,7 +212,7 @@ than globbing a folder that holds several.
 | Error | Trigger |
 | --- | --- |
 | `Workspace file missing top-level 'workspace:' key` | No `workspace:` root. |
-| `Unknown model type '...'` | `type:` is not a `ModelType`. The model is skipped with a WARN, not fatal. |
+| `Unsupported model type: ...` | `type:` names neither a core type nor a type an engine of this server serves. Not thrown: the model counts as a failed load, logged at WARN, fatal only under `ai.workspace.strict`. |
 | `'<id>' declares unknown task '...'` / `unknown modality '...'` | `task:` or `modalities:` outside the closed sets. |
 | `Invalid step id '...'` | A step id that is not a valid Jinja identifier. |
 | `prompt.template_id, prompt.template_file and prompt.template are mutually exclusive` | More than one prompt source on a step. |

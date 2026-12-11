@@ -25,12 +25,13 @@ A pipeline is a directed graph of steps that the engine walks reactively. The sa
 | `protocol` | `.proto` contract and generated Vert.x gRPC stubs. Source of truth for the wire. |
 | `engine-api` | The contracts a step plugin compiles against: the step SPI (`StepExecutor`, `StepConfigCodec`), the pipeline/step model, `PipelineContext`/`StepContext`, the engine model interfaces (`TextGenEngine`, `ClassifierEngine`, `EmbeddingEngine`, `RerankerEngine`, `DecisionEngine`), the registries, template rendering and `DecisionMessages` (decision calls between protocol and engine, both ways). |
 | `engine` | The runtime that wires and executes those contracts: `StepExecutorFactory`, `StepDispatcher` (the decorator chain), the platform decorators, `PipelineExecutor` (reactive DAG walker) and `ConversationStore`. Depends on `engine-api`; holds no step executors (those are plugins). |
-| `plugin-api` | The step plugin SPI (`StepExecutorPlugin`, `StepDecoratorPlugin`, `StepExecutorServices`) and the plugin assembly with its license gate. |
-| `plugins` | One module per core step: the thirteen OSS steps, always shipped. Further steps can live in their own plugin repositories, loaded the same way. |
+| `plugin-api` | The step plugin SPI (`StepExecutorPlugin`, `StepDecoratorPlugin`, `StepExecutorServices`) and the plugin assembly with its license gate; the engine SPI (`EnginePlugin`, `ModelTypeProvider`, `ModelEngineFactory`, `EngineServices`) and its assembly, `EnginePlugins`. |
+| `plugins` | One module per core step: the thirteen OSS steps, always shipped. Further steps can live in their own plugin repositories, loaded the same way. Also one module per engine (`plugin-engine-llama-cpp`, `-onnx`, `-gliner`, `-vllm`): the model types it serves, each with the codec of its YAML blocks, its factory, its adapters and its weight resolver. The engines ship as jars in `lib/`, not as plugin zips. |
+| `engine-adapter` | What the engines share: `BlockingEngineAdapter`, `MicroBatcher`, `AbstractTextGenEngine`, `AbstractRerankerEngine`, the decision engines over a `DecisionRunner`, and the model cache layout (`CachePaths`, `CacheMarker`). |
 | `engine-remote` | `Remote*Engine` proxies for `remote_*` model types and `ClientPipelineExecutor`. |
 | `inference` | Vendored engines (`-api`, `-llama-cpp`, `-vllm`, `-onnx`, `-math`) behind `EngineAdapter` and `AbstractBatchEngine`, plus `-decision`: engine-agnostic decision models (per-family prompt layout, scoring, answers) over a `DecisionBackend` an engine implements. `-vllm` also maps decisions onto vLLM Semantic Router's runtime, which scores them itself. |
-| `workspace` | `YamlWorkspaceLoader`: YAML to model load requests and the Java pipeline model; step configs are parsed by the plugins' codecs. `ModelType` lives here. |
-| `grpc` | gRPC service implementations, engine-adapter factories, HuggingFace resolvers. |
+| `workspace` | `YamlWorkspaceLoader`: YAML to model load requests and the Java pipeline model; step configs are parsed by the plugins' codecs, engine blocks by the engines' codecs. `CoreModelType` (the `remote_*` and pure Java types) lives here. |
+| `grpc` | gRPC service implementations and the HuggingFace downloader. Models load through `EnginePlugins`; no engine is a dependency. |
 | `http` | OpenAI-compatible HTTP API. Pure translation, no inference logic. |
 | `client` | `SingulariteeClient`: thin gRPC client, the only dependency a caller needs. |
 | `standalone` | `bootstrap` (classloader entry point), `container` (`SingulariteeNode`, Spring config, server components), `distribution` (assembly), `e2e` (black-box tests against the built distribution). |
@@ -43,6 +44,9 @@ Before any of that, the node's boot phase bootstraps its `PluginRegistry` (it sc
 `plugins/` for plugin zips) and reads the platform license (`license.key`, OSS when absent);
 the main context then assembles the step executors from those plugins, gating each on its
 manifest `feature`, and creates the dispatcher only once every core step type has an executor.
+The engines are assembled next to them (`EnginePlugins`), from the list of engines built into
+the distribution: an engine whose library the flavour leaves out is not registered, and a
+model of one of its types fails its load with `Unsupported model type`.
 Two failures deliberately do not follow the WARN-and-continue rule: a misassembled plugin set
 (two providers for a type, or a missing core step) fails at boot, and a workspace declaring a
 step whose license feature is missing fails the workspace load with the feature named, so the

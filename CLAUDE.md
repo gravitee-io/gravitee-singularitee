@@ -86,12 +86,13 @@ Metal applies `gpu_memory_utilization` to *total* unified memory rather than wha
 | `protocol` | `.proto` contract + generated Vert.x gRPC stubs. **Source of truth for the wire.** |
 | `engine-api` | The plugin-facing contracts: step SPI, pipeline/step model, `PipelineContext`/`StepContext`, engine model interfaces, registries, template rendering. Its own coordinate `io.gravitee.singularitee.engine.api` and package namespace `io.gravitee.singularitee.engine.api.*` (no split package with `engine`). |
 | `engine` | The runtime that wires and executes them: `StepExecutorFactory`, `StepDispatcher` + platform decorators, `PipelineExecutor`, `ConversationStore`. Depends on `engine-api`; no step executors. Coordinate `io.gravitee.singularitee.engine`, package namespace `io.gravitee.singularitee.engine.*` (the pipeline runtime lives under `engine.pipeline`). |
-| `plugin-api` | Step plugin SPI (`StepExecutorPlugin`, `StepDecoratorPlugin`, `StepExecutorServices`) + assembly and license gate. Depends on `engine-api`, so plugins never pull the engine runtime. |
-| `plugins` | One module per core step: the 13 core OSS steps. Further steps can live in their own separate plugin repos, loaded the same way. |
+| `plugin-api` | Step plugin SPI (`StepExecutorPlugin`, `StepDecoratorPlugin`, `StepExecutorServices`) + assembly and license gate, and the engine SPI (`EnginePlugin`, `ModelTypeProvider`, `ModelEngineFactory`, `EngineServices`) + its assembly `EnginePlugins`. Depends on `engine-api`, so plugins never pull the engine runtime. |
+| `plugins` | One module per core step: the 13 core OSS steps. Further steps can live in their own separate plugin repos, loaded the same way. Also one module per engine (`plugin-engine-llama-cpp`, `-onnx`, `-gliner`, `-vllm`): its model types, each with a codec, a factory, adapters and a weight resolver. Engines ship as jars in `lib/`, not as plugin zips. |
+| `engine-adapter` | What the engines share: `BlockingEngineAdapter`, `MicroBatcher`, `AbstractTextGenEngine`, `AbstractRerankerEngine`, the decision engines, the model cache layout (`CachePaths`, `CacheMarker`). |
 | `engine-remote` | `remote_*` proxy engines + `ClientPipelineExecutor` (client-side DAG, remote models). |
 | `inference` | Vendored engines (`-api`, `-llama-cpp`, `-vllm`, `-onnx`, `-math`) behind `AbstractBatchEngine`; `-decision` holds the engine-agnostic decision-model logic (prompt layout per family, scoring) over a `DecisionBackend`. |
-| `workspace` | `YamlWorkspaceLoader`: YAML to model/pipeline definitions. `ModelType` lives here. |
-| `grpc` | gRPC service impls, engine-adapter factories, HuggingFace resolvers. |
+| `workspace` | `YamlWorkspaceLoader`: YAML to model/pipeline definitions. `CoreModelType` (the `remote_*` and pure Java types) lives here; engine types are parsed by the engines' codecs. |
+| `grpc` | gRPC service impls and the HuggingFace downloader. Models load through `EnginePlugins`; no engine is a dependency. |
 | `http` | OpenAI-compatible HTTP/JSON API. Pure translation, no inference logic. |
 | `client` | `SingulariteeClient`: thin gRPC client, the only dep a gateway connector needs. |
 | `standalone` | `bootstrap` (classloader), `container` (node, Spring, components), `distribution` (assembly), `e2e` (black-box tests against the built distribution). |
@@ -216,7 +217,7 @@ workspace:
             output_field: generate.output
 ```
 
-**Model types** (`ModelType.java`): `llama_cpp`, `vllm`, `onnx_classifier`, `onnx_embedding`,
+**Model types** (declared by each engine's `*EnginePlugin`; the `remote_*` and pure Java ones are `CoreModelType.java`): `llama_cpp`, `vllm`, `onnx_classifier`, `onnx_embedding`,
 `onnx_reranker`, `gliner_classifier`, `gliner_ner`, `llama_cpp_embedding`, `llama_cpp_reranker`,
 `llama_cpp_decision`, `vllm_decision`, `gliner_decision`, the `remote_*` proxies (`remote_decision` included), and `regex` / `composite_classifier` / `llm_token_classifier` (pure Java, run anywhere; the last wraps a text-generation model as a span classifier).
 
@@ -306,13 +307,18 @@ grpcurl -plaintext -import-path gravitee-singularitee-protocol/src/main/proto \
 
 ## 6. Extending
 
-**Add a model type**: `ModelType` (workspace) is an enum where each constant implements
-`toModelLoadRequest(...)`, mapping its YAML block to a proto `ModelLoadRequest`. Add the
-constant with its wire name, a config record in `WorkspaceDefinition`, the proto message in
-`model.proto`, and an engine-adapter factory in `grpc`. Factories are registered only when a
-**probe class** resolves on the classpath (`SingulariteeConfiguration`), which is how one
-distribution flavour can omit an engine and fail with "Unsupported model type" rather than
-`NoClassDefFoundError`.
+**Add a model type**: a type belongs to an engine module under `gravitee-singularitee-plugins/`
+(`plugin-engine-<name>`). Add a `ModelTypeProvider` to the engine's `EnginePlugin.modelTypes()`:
+the `type:` string, a `ModelConfigCodec` mapping the entry's raw YAML blocks to a config record
+(the YAML shape lives in the engine's `*Definitions`, bound with `ModelBlocks.bind`), and a
+`ModelEngineFactory` that resolves the weights and builds the engine. Nothing in `workspace`,
+`grpc` or the proto changes. A new engine also joins `SingulariteeConfiguration.BUILT_IN_ENGINES`
+with a **probe class** of its third-party library, and becomes a runtime dependency of the
+container: an engine is registered only when its probe resolves, which is how one distribution
+flavour can omit an engine and fail with "Unsupported model type" rather than
+`NoClassDefFoundError`. Engine modules must not depend on `workspace`, whose tests load every
+example through them. The core types (`remote_*`, `regex`, `composite_classifier`,
+`llm_token_classifier`) are the `CoreModelType` enum in `workspace`.
 
 **Add a pipeline step**: a step is a gravitee plugin module under
 `gravitee-singularitee-plugins/` (copy `gravitee-singularitee-plugin-break` as the smallest

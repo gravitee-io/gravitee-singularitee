@@ -99,7 +99,7 @@ Template variables: `id`, `type`, `instructions`, `state`, `options` (each with 
 
 ## Options
 
-`llama_cpp_decision:` block (`WorkspaceDefinition.LlamaCppDecisionDef`).
+`llama_cpp_decision:` block (`LlamaCppDefinitions.LlamaCppDecisionDef`).
 
 | Key | Type | Default | Purpose |
 | --- | --- | --- | --- |

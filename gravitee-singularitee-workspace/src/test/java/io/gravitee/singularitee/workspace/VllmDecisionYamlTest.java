@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import io.gravitee.singularitee.plugin.engine.vllm.VllmDecisionConfig;
 import io.gravitee.singularitee.plugin.test.TestStepPlugins;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -32,7 +33,7 @@ class VllmDecisionYamlTest {
 
   private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
 
-  private static ModelLoadRequest load(Path tmp, String block) throws IOException {
+  private static VllmDecisionConfig load(Path tmp, String block) throws IOException {
     Path workspace = tmp.resolve("workspace.yaml");
     Files.writeString(
       workspace,
@@ -50,12 +51,20 @@ class VllmDecisionYamlTest {
         """ +
         block.indent(8)
     );
-    return YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs()).models().getFirst();
+    return (VllmDecisionConfig) YamlWorkspaceLoader.load(
+      workspace,
+      null,
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
+    )
+      .models()
+      .getFirst()
+      .config();
   }
 
   @Test
   void a_runtime_model_keeps_its_runtime_options(@TempDir Path tmp) throws IOException {
-    var config = load(tmp, "family: decision2\ndevice: cpu\nthreads: 4\n").vllmDecision();
+    var config = load(tmp, "family: decision2\ndevice: cpu\nthreads: 4\n");
 
     assertThat(config.custom()).isFalse();
     assertThat(config.family()).isEqualTo("decision2");
@@ -81,7 +90,7 @@ class VllmDecisionYamlTest {
         max_model_len: 4096
         gpu_memory_utilization: 0.3
       """
-    ).vllmDecision();
+    );
 
     assertThat(config.custom()).isTrue();
     assertThat(config.codes()).containsExactly("A", "B", "C");
@@ -96,15 +105,15 @@ class VllmDecisionYamlTest {
   @Test
   void a_custom_model_defaults_to_caller_prompts_and_resolves_template_ids(@TempDir Path tmp)
     throws IOException {
-    assertThat(load(tmp, "family: custom\n").vllmDecision().promptSource()).isEqualTo("none");
+    assertThat(load(tmp, "family: custom\n").promptSource()).isEqualTo("none");
 
-    var templated = load(tmp, "family: custom\nprompt:\n  template: judge-prompt\n").vllmDecision();
+    var templated = load(tmp, "family: custom\nprompt:\n  template: judge-prompt\n");
     assertThat(templated.promptSource()).isEqualTo("template");
     assertThat(templated.promptTemplate()).isEqualTo("{{ state }} Answer: (");
   }
 
   /** Maps one model entry the way the loader does, so a refusal surfaces as its exception. */
-  private static ModelLoadRequest map(String block) throws IOException {
+  private static VllmDecisionConfig map(String block) throws IOException {
     var model = YAML.readValue(
       """
         id: judge
@@ -115,7 +124,7 @@ class VllmDecisionYamlTest {
         block.indent(2),
       WorkspaceDefinition.ModelDefinition.class
     );
-    return ModelType.VLLM_DECISION.toModelLoadRequest("judge", model.name(), "", null, model);
+    return (VllmDecisionConfig) TestEngines.parse(model);
   }
 
   @Test
@@ -135,7 +144,12 @@ class VllmDecisionYamlTest {
       """
     );
     assertThat(
-      YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs()).models()
+      YamlWorkspaceLoader.load(
+        workspace,
+        null,
+        TestStepPlugins.codecs(),
+        TestEngines.codecs()
+      ).models()
     ).isEmpty();
   }
 
@@ -163,7 +177,7 @@ class VllmDecisionYamlTest {
 
   @Test
   void a_classifier_may_take_every_label_from_the_request() throws IOException {
-    var zeroShot = map("as_classifier: {}\n").vllmDecision().classifier();
+    var zeroShot = map("as_classifier: {}\n").classifier();
     assertThat(zeroShot).isNotNull();
     assertThat(zeroShot.instructions()).isNull();
     assertThat(zeroShot.options()).isNull();
@@ -192,7 +206,12 @@ class VllmDecisionYamlTest {
       """
     );
     assertThat(
-      YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs()).models()
+      YamlWorkspaceLoader.load(
+        workspace,
+        null,
+        TestStepPlugins.codecs(),
+        TestEngines.codecs()
+      ).models()
     ).isEmpty();
   }
 }

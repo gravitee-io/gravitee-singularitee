@@ -24,6 +24,12 @@
     <!-- GLiNER4j: which engine / backend a bundle loaded on (ONNX provider, ggml device, DEBERTA plugin) -->
     <logger name="io.gravitee.lab.gliner4j" level="INFO"/>
     <logger name="io.gravitee.singularitee.adapter" level="WARN"/>
+    <!-- Engines: quiet, apart from model resolution (cache hits and downloads) -->
+    <logger name="io.gravitee.singularitee.plugin.engine" level="WARN"/>
+    <logger name="io.gravitee.singularitee.plugin.engine.llamacpp.GgufModelResolver" level="INFO"/>
+    <logger name="io.gravitee.singularitee.plugin.engine.onnx.OnnxModelResolver" level="INFO"/>
+    <logger name="io.gravitee.singularitee.plugin.engine.gliner.GlinerModelResolver" level="INFO"/>
+    <logger name="io.gravitee.singularitee.plugin.engine.vllm.VllmModelResolver" level="INFO"/>
     <logger name="io.gravitee.singularitee.engine.api.registry" level="INFO"/>
     <logger name="io.gravitee.singularitee.plugin" level="INFO"/>
     <logger name="io.gravitee.singularitee.grpc.resolver" level="INFO"/>

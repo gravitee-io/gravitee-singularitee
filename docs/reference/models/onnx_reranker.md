@@ -32,7 +32,7 @@ workspace:
 
 ## Options
 
-`onnx_reranker:` block (`WorkspaceDefinition.OnnxRerankerDef`).
+`onnx_reranker:` block (`OnnxDefinitions.OnnxRerankerDef`).
 
 | Key | Type | Default | Purpose |
 | --- | --- | --- | --- |

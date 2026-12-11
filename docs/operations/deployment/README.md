@@ -9,7 +9,7 @@ llama.cpp, vLLM) plus a CPU image for development. Each engine loads its own nat
 libraries, so they are not co-located: each image carries only its engine's jars (the
 `dist-*` Maven profiles) and `SingulariteeConfiguration` registers an engine only when its
 probe class is on the classpath. A vLLM image asked for a `llama_cpp` model is refused with
-`Unsupported model type: MODEL_TYPE_LLAMA_CPP`, not a `NoClassDefFoundError`.
+`Unsupported model type: llama_cpp`, not a `NoClassDefFoundError`.
 
 No workspace is baked into the images by default. Mount one and point
 `GRAVITEE_AI_WORKSPACE_PATH` at it. The intended topology is one model (or one engine) per
@@ -192,7 +192,7 @@ llama.cpp twin is several times faster on the same machine.
 
 - One model per process and GPU. llama.cpp, vLLM and ONNX Runtime each load their own native CUDA libraries; several engines or several large models in one JVM compete for GPU memory and can conflict on library versions. Give each its own process and compose them with `remote_*` models.
 - Weights are not in the images (unless `BAKE_MODEL` is set). They download on first boot into `GRAVITEE_AI_MODELS_PATH`; persist that directory.
-- Each image serves only its own engine. A workspace naming another engine's type is refused at load with `Unsupported model type: <MODEL_TYPE_X>`.
+- Each image serves only its own engine. A workspace naming another engine's type is refused at load with `Unsupported model type: <type>`.
 - Keep `LLAMACPP_VERSION` and the llamaj.cpp dependency in lockstep (`v1.0.0` with `2.12.0`). The FFM bindings are ABI-specific; a mismatch is a runtime `NoSuchMethodError`. `docker/cuda/README.md` shows how to read the pinned build out of the llamaj.cpp jar.
 - Keep `VLLM_IMAGE` and `scripts/setup-venv.sh`'s `VLLM_VERSION` equal (`0.31.0`), and `SR_RUNTIME_REF` equal in both (the `vllm-srun` commit `vllm_decision` runs on). vLLM4j is compiled against one vLLM Python API and fails at model load, not at build, when they drift.
 - Images run as `graviteeio` with the install read-only to it: code, plugins, native libraries and scripts are owned by root, and only `logs/`, `models/`, `plugins/.work` (re-extracted on every start) and `HOME` (`/home/graviteeio` on the CUDA images, for kernel and Python caches) are writable, owned by `graviteeio` and group `root` so an arbitrary runtime uid in group `root` works too. Mounted volumes for `models/` must be writable by that uid; otherwise the CUDA entrypoint falls back to a private, non-persistent temporary directory.

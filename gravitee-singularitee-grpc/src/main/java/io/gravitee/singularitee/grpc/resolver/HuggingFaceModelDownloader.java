@@ -15,6 +15,8 @@
  */
 package io.gravitee.singularitee.grpc.resolver;
 
+import io.gravitee.singularitee.adapter.resolver.CachePaths;
+import io.gravitee.singularitee.plugin.api.ModelDownloader;
 import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Single;
@@ -79,7 +81,7 @@ import org.slf4j.LoggerFactory;
  * @author Rémi SULTAN (remi.sultan at graviteesource.com)
  * @author GraviteeSource Team
  */
-public final class HuggingFaceModelDownloader implements AutoCloseable {
+public final class HuggingFaceModelDownloader implements ModelDownloader, AutoCloseable {
 
   private static final Logger LOG = LoggerFactory.getLogger(HuggingFaceModelDownloader.class);
 
@@ -247,6 +249,7 @@ public final class HuggingFaceModelDownloader implements AutoCloseable {
    * @param targetDir  local directory to download into (created if needed)
    * @return the list of local absolute paths for all requested files
    */
+  @Override
   public Single<List<Path>> download(String repository, List<String> files, Path targetDir) {
     return listRepoFileSizes(repository).flatMap(sizes ->
       download(repository, files, targetDir, sizes)
@@ -257,6 +260,7 @@ public final class HuggingFaceModelDownloader implements AutoCloseable {
    * Same as {@link #download(String, List, Path)} but reuses an already-fetched
    * {@link #listRepoFileSizes(String)} result, avoiding a second repo-listing call.
    */
+  @Override
   public Single<List<Path>> download(
     String repository,
     List<String> files,
@@ -288,6 +292,7 @@ public final class HuggingFaceModelDownloader implements AutoCloseable {
   /**
    * Lists all filenames in a HuggingFace repository.
    */
+  @Override
   public Single<Set<String>> listRepoFiles(String repository) {
     return listRepoFileSizes(repository).map(Map::keySet);
   }
@@ -296,6 +301,7 @@ public final class HuggingFaceModelDownloader implements AutoCloseable {
    * Lists all files in a HuggingFace repository with their blob sizes in bytes
    * ({@code -1} when the listing does not report one).
    */
+  @Override
   public Single<Map<String, Long>> listRepoFileSizes(String repository) {
     return authorize(client.request(HttpMethod.GET, "/api/models/" + repository))
       .addQueryParam("blobs", "true")
@@ -340,14 +346,7 @@ public final class HuggingFaceModelDownloader implements AutoCloseable {
    * outside the model cache with the privileges of the server process.
    */
   static Path resolveWithinTarget(Path targetDir, String fileName) {
-    Path base = targetDir.toAbsolutePath().normalize();
-    Path resolved = base.resolve(fileName).normalize();
-    if (!resolved.startsWith(base)) {
-      throw new IllegalArgumentException(
-        "Refusing model file '" + fileName + "': resolves outside the model directory"
-      );
-    }
-    return resolved;
+    return CachePaths.resolveWithin(targetDir, fileName);
   }
 
   /** Blob size from a {@code ?blobs=true} sibling entry: LFS pointer size wins over raw size. */

@@ -102,6 +102,7 @@
         <module>gravitee-singularitee-engine</module>
         <module>gravitee-singularitee-workspace</module>
         <module>gravitee-singularitee-plugin-api</module>
+        <module>gravitee-singularitee-engine-adapter</module>
         <module>gravitee-singularitee-plugins</module>
         <module>gravitee-singularitee-plugin-test</module>
         <module>gravitee-singularitee-client</module>
@@ -232,6 +233,31 @@
             <dependency>
                 <groupId>io.gravitee.singularitee</groupId>
                 <artifactId>gravitee-singularitee-plugin-test</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.gravitee.singularitee</groupId>
+                <artifactId>gravitee-singularitee-engine-adapter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.gravitee.singularitee</groupId>
+                <artifactId>gravitee-singularitee-plugin-engine-llama-cpp</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.gravitee.singularitee</groupId>
+                <artifactId>gravitee-singularitee-plugin-engine-onnx</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.gravitee.singularitee</groupId>
+                <artifactId>gravitee-singularitee-plugin-engine-gliner</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.gravitee.singularitee</groupId>
+                <artifactId>gravitee-singularitee-plugin-engine-vllm</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

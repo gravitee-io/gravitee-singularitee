@@ -65,8 +65,8 @@ noul) about a state in one forward pass and returns probabilities, not text; see
 
 llama.cpp is the default engine and the one to develop against: cross-platform, no Python,
 set up by `install.sh`. ONNX Runtime and GLiNER need nothing beyond the build. vLLM is opt-in
-and Linux/CUDA-first. An engine factory is registered only when its library is on the
-classpath, which is how a per-engine distribution reports "Unsupported model type: MODEL_TYPE_<NAME>"
+and Linux/CUDA-first. An engine is registered only when its library is on the
+classpath, which is how a per-engine distribution reports "Unsupported model type: <type>"
 instead of a class-loading error.
 
 ### Tasks and modalities

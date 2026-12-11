@@ -90,6 +90,28 @@
             <groupId>io.gravitee.singularitee</groupId>
             <artifactId>gravitee-singularitee-plugin-api</artifactId>
         </dependency>
+        <!-- The engines this distribution carries in lib/. Runtime only: the container
+             instantiates each engine plugin by name, so nothing here compiles against one. -->
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-plugin-engine-llama-cpp</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-plugin-engine-onnx</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-plugin-engine-gliner</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-plugin-engine-vllm</artifactId>
+            <scope>runtime</scope>
+        </dependency>
         <dependency>
             <groupId>io.gravitee.plugin</groupId>
             <artifactId>gravitee-plugin-core</artifactId>

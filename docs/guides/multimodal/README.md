@@ -29,7 +29,7 @@ What an entry accepts is detected, not declared, and published on `GET /v1/model
 | `Modalities.attached` | `engine-api` | The same pre-flight on gRPC `Infer` and `InferPipeline`, over `ChatMessage.media`. |
 | `ChatTurns` | `engine-api` | `ChatMessage` to `ChatTurn`, media included, for both `Infer` and `InferPipeline`. |
 | `PromptAssembler` | `plugin-infer` | Places one marker per attachment in a pipeline step's rendered prompt. |
-| `LlamaCppTextGenEngine`, `CheckpointModalities` | `grpc` | Modality detection: the projector for llama.cpp, `config.json` for vLLM. |
+| `LlamaCppTextGenEngine`, `CheckpointModalities` | `plugin-engine-llama-cpp`, `plugin-engine-vllm` | Modality detection: the projector for llama.cpp, `config.json` for vLLM. |
 
 ## Usage
 
