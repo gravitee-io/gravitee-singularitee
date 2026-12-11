@@ -15,7 +15,9 @@
  */
 package io.gravitee.singularitee.plugin.engine.onnx;
 
+import ai.djl.huggingface.tokenizers.jni.LibUtils;
 import io.gravitee.singularitee.plugin.api.EnginePlugin;
+import io.gravitee.singularitee.plugin.api.EngineServices;
 import io.gravitee.singularitee.plugin.api.ModelTypeProvider;
 import java.util.List;
 
@@ -26,6 +28,16 @@ import java.util.List;
  * @author GraviteeSource Team
  */
 public final class OnnxEnginePlugin implements EnginePlugin {
+
+  /**
+   * Loads the tokenizer native library here, while the thread context class loader is this
+   * plugin's: the library finds its platform descriptor through the context class loader,
+   * once for the process, and models load on threads whose context is the platform's.
+   */
+  @Override
+  public void initialize(EngineServices services) {
+    LibUtils.checkStatus();
+  }
 
   @Override
   public List<ModelTypeProvider<?>> modelTypes() {

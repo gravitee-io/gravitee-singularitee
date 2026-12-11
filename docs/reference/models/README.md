@@ -36,13 +36,11 @@ become lazy gRPC proxies; `regex`, `composite_classifier` and
 | [`composite_classifier`](./composite_classifier.md) | classifier union | pure Java | widest task of its members | any JVM |
 | [`llm_token_classifier`](./llm_token_classifier.md) | token classifier over a generative model | pure Java, over a `llama_cpp`, `vllm` or `remote_llm` model | `token-classification` | any JVM |
 
-Each engine declares its types together (`EnginePlugin`), and is registered only when its
-library is on the classpath (`SingulariteeConfiguration.BUILT_IN_ENGINES`): the llama.cpp
-types probe `io.gravitee.llama.cpp.LlamaModel`, the vLLM types probe
-`io.gravitee.vllm.engine.VllmEngine`, the ONNX types probe `ai.onnxruntime.OrtEnvironment` and
-the GLiNER types probe `io.gravitee.lab.gliner4j.runtime.BaseRuntime`. A distribution flavour
-that lacks a library serves none of the engine's types, and a model of one is refused with
-`Unsupported model type: <type>`.
+Each engine declares its types together (`EnginePlugin`) and ships as a plugin zip under
+`plugins/`: `llama-cpp` serves the `llama_cpp*` types, `onnx` the `onnx_*` types, `gliner` the
+`gliner_*` types (it requires `onnx`, and runs ggml bundles when `llama-cpp` is installed) and
+`vllm` the `vllm*` types. A distribution flavour that leaves a zip out serves none of the
+engine's types, and a model of one is refused with `Unsupported model type: <type>`.
 
 ## Common keys
 

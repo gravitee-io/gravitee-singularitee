@@ -30,29 +30,42 @@
     <artifactId>gravitee-singularitee-plugin-engine-llama-cpp</artifactId>
 
     <name>Gravitee.io - Singularitee - Plugin - Engine - llama.cpp</name>
-    <description>The llama.cpp engine: the llama_cpp, llama_cpp_embedding, llama_cpp_reranker and llama_cpp_decision model types, with their codecs, factories, adapters and the GGUF resolver.</description>
+    <description>The llama.cpp engine plugin: the llama_cpp, llama_cpp_embedding, llama_cpp_reranker and llama_cpp_decision model types, with their codecs, factories, adapters and the GGUF resolver. Its zip carries llamaj.cpp and owns the llama.cpp native libraries.</description>
 
     <dependencies>
+        <!-- Shipped by the platform in lib/ and resolved parent-first: never in the zip. -->
         <dependency>
             <groupId>io.gravitee.singularitee</groupId>
             <artifactId>gravitee-singularitee-engine-adapter</artifactId>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>io.gravitee.singularitee.inference</groupId>
             <artifactId>gravitee-singularitee-inference-api</artifactId>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>io.gravitee.singularitee.inference</groupId>
             <artifactId>gravitee-singularitee-inference-math-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.vertx</groupId>
-            <artifactId>vertx-rx-java3</artifactId>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>io.gravitee.singularitee.inference</groupId>
             <artifactId>gravitee-singularitee-inference-decision</artifactId>
+            <scope>provided</scope>
         </dependency>
+        <dependency>
+            <groupId>io.vertx</groupId>
+            <artifactId>vertx-rx-java3</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- What the zip carries: the inference module and, through it, llamaj.cpp. -->
         <dependency>
             <groupId>io.gravitee.singularitee.inference</groupId>
             <artifactId>gravitee-singularitee-inference-llama-cpp</artifactId>
@@ -72,6 +85,10 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-assembly-plugin</artifactId>
+            </plugin>
             <!-- An engine compiles against its binding, so at the project's Java level rather than
                  the step plugins' one. -->
             <plugin>

@@ -19,9 +19,9 @@
 <!--
     Directory layout shared by every distribution flavour.
 
-    The flavours (full / onnx / llama / vllm) differ only in which engine JARs
-    they carry, so the bin/, config/, logs/, plugins/ and license/ layout lives here once
-    rather than being repeated in each descriptor.
+    The flavours (full / onnx / llama / llama-onnx / vllm) differ only in which engine
+    plugin zips they put under plugins/, so the bin/, config/, logs/, plugins/ and license/
+    layout lives here once rather than being repeated in each descriptor.
 -->
 <component xmlns="http://maven.apache.org/ASSEMBLY-COMPONENT/2.2.0"
            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

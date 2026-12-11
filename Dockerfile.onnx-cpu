@@ -19,9 +19,8 @@
 #
 # Serves onnx_classifier / onnx_embedding / onnx_reranker / gliner_classifier /
 # gliner_ner on the CPU execution provider. Carries neither llama.cpp nor vLLM:
-# the distribution is built with -Pdist-onnx, and SingulariteeConfiguration
-# probes the classpath at startup, so the absent engines are simply never
-# registered.
+# the distribution is built with -Pdist-onnx, which installs the onnx and gliner
+# engine plugins only, so the absent engines serve no model type.
 #
 # Build (the distribution must be assembled first, WITHOUT the cuda profile so
 # the CPU ONNX Runtime is bundled):

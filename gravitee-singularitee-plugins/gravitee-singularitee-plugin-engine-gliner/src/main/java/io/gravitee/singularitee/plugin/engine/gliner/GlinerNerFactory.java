@@ -20,6 +20,7 @@ import io.gravitee.lab.gliner4j.runtime.RuntimeConfig;
 import io.gravitee.lab.gliner4j.schema.EntityDefinition;
 import io.gravitee.singularitee.engine.api.ModelEngine;
 import io.gravitee.singularitee.engine.api.model.ModelLoadRequest;
+import io.gravitee.singularitee.plugin.api.EngineLinkage;
 import io.gravitee.singularitee.plugin.api.EngineServices;
 import io.gravitee.singularitee.plugin.api.ModelEngineFactory;
 import io.reactivex.rxjava3.core.Single;
@@ -44,7 +45,7 @@ public final class GlinerNerFactory implements ModelEngineFactory<GlinerNerConfi
     return new GlinerModelResolver(services.downloader(), services.modelsDirectory())
       .resolveNer(request)
       .observeOn(Schedulers.io())
-      .map(resolved -> create(resolved, services));
+      .map(EngineLinkage.checked(resolved -> create(resolved, services)));
   }
 
   /** Builds the engine from a request whose {@code model_dir} is a local directory. */

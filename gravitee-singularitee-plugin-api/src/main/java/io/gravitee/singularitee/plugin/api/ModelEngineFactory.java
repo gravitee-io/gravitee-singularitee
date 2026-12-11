@@ -33,7 +33,9 @@ public interface ModelEngineFactory<C> {
   /**
    * Resolves what the model needs and builds its engine. The engine is not started: the model
    * registry starts it. The returned {@code Single} chooses its own threads; nothing blocks
-   * the caller.
+   * the caller. Every step that touches the inference library goes through
+   * {@link EngineLinkage#checked}, so a class or a native library that does not link fails the
+   * load instead of leaving it pending.
    */
   Single<ModelEngine> load(ModelLoadRequest<C> request, EngineServices services);
 }

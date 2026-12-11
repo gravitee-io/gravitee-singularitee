@@ -30,47 +30,88 @@
     <artifactId>gravitee-singularitee-plugin-engine-gliner</artifactId>
 
     <name>Gravitee.io - Singularitee - Plugin - Engine - GLiNER</name>
-    <description>The GLiNER engine: the gliner_classifier, gliner_ner and gliner_decision model types, with their codecs, factories, adapters and the GLiNER resolver.</description>
+    <description>The GLiNER engine plugin: the gliner_classifier, gliner_ner and gliner_decision model types, with their codecs, factories, adapters and the GLiNER resolver. Its zip carries gliner4j and no native library: it runs on the ONNX engine plugin, and on the llama.cpp one when installed.</description>
 
     <dependencies>
+        <!-- Shipped by the platform in lib/ and resolved parent-first: never in the zip. -->
         <dependency>
             <groupId>io.gravitee.singularitee</groupId>
             <artifactId>gravitee-singularitee-engine-adapter</artifactId>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>io.gravitee.singularitee.inference</groupId>
             <artifactId>gravitee-singularitee-inference-api</artifactId>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>io.gravitee.singularitee.inference</groupId>
             <artifactId>gravitee-singularitee-inference-math-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.vertx</groupId>
-            <artifactId>vertx-rx-java3</artifactId>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>io.gravitee.singularitee.inference</groupId>
             <artifactId>gravitee-singularitee-inference-decision</artifactId>
+            <scope>provided</scope>
         </dependency>
-        <!-- ONNX Runtime, which gliner4j-core declares as provided. Defaults to CPU
-             ("onnxruntime"); -Pcuda selects "onnxruntime_gpu". -->
         <dependency>
-            <groupId>com.microsoft.onnxruntime</groupId>
-            <artifactId>${onnxruntime.artifactId}</artifactId>
-            <version>${onnxruntime.version}</version>
-            <scope>runtime</scope>
+            <groupId>io.vertx</groupId>
+            <artifactId>vertx-rx-java3</artifactId>
+            <scope>provided</scope>
         </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- The engines GLiNER runs on. Their bindings (ONNX Runtime, the DJL tokenizers,
+             llamaj.cpp) and their natives come from their own plugins, whose class loader this
+             plugin shares: see dependencies and optional in plugin.properties. -->
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-plugin-engine-onnx</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-plugin-engine-llama-cpp</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- What the zip carries: gliner4j, without the bindings the two engines above own. -->
         <dependency>
             <groupId>io.gravitee.ai.gliner4j</groupId>
             <artifactId>gliner4j-core</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>ai.djl.huggingface</groupId>
+                    <artifactId>tokenizers</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>ai.djl</groupId>
+                    <artifactId>api</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
-        <!-- GLiNER llama.cpp/ggml engine (GGUF bundles, "engine": "llamacpp"): needs the llama.cpp natives
-             llamaj.cpp loads (LLAMA_CPP_LIB_PATH) and, for the fused DeBERTa kernels on CUDA, the
-             libggml-deberta plugin under <natives>/plugins/ (built by Dockerfile.llama-cuda). -->
+        <!-- GLiNER llama.cpp/ggml engine (GGUF bundles, "engine": "llamacpp"): needs the llama.cpp
+             engine plugin, the natives llamaj.cpp loads (LLAMA_CPP_LIB_PATH) and, for the fused
+             DeBERTa kernels on CUDA, the libggml-deberta plugin under <natives>/plugins/ (built
+             by Dockerfile.llama-cuda). -->
         <dependency>
             <groupId>io.gravitee.ai.gliner4j</groupId>
             <artifactId>gliner4j-llamacpp</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>io.gravitee.llama.cpp</groupId>
+                    <artifactId>llamaj.cpp</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>
@@ -87,6 +128,10 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-assembly-plugin</artifactId>
+            </plugin>
             <!-- An engine compiles against its binding, so at the project's Java level rather than
                  the step plugins' one. -->
             <plugin>

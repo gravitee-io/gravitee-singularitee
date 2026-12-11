@@ -20,7 +20,8 @@
     llama.cpp + ONNX Runtime flavour: GGUF text generation, embeddings and reranking,
     plus the ONNX classifiers / embeddings / rerankers and GLiNER on both engines
     (ONNX Runtime and, for "engine": "llamacpp" bundles, gliner4j-llamacpp over the
-    same llama.cpp natives). Drops vLLM only. One image for an LLM and its guardrails.
+    same llama.cpp natives). Carries the llama-cpp, onnx and gliner engine plugins;
+    drops vLLM only. One image for an LLM and its guardrails.
 -->
 <assembly xmlns="http://maven.apache.org/ASSEMBLY/2.2.0"
           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -37,7 +38,7 @@
     </componentDescriptors>
 
     <dependencySets>
-        <!-- Step plugin zips go to plugins/: the node's plugin registry loads them at boot. -->
+        <!-- Step and engine plugin zips go to plugins/: the node's plugin registry loads them at boot. -->
         <dependencySet>
             <outputDirectory>plugins</outputDirectory>
             <includes>
@@ -54,6 +55,10 @@
                 <include>io.gravitee.singularitee:gravitee-singularitee-plugin-todo:zip</include>
                 <include>io.gravitee.singularitee:gravitee-singularitee-plugin-decide:zip</include>
                 <include>io.gravitee.singularitee:gravitee-singularitee-plugin-infer:zip</include>
+                <!-- Engine plugins: what makes the flavour. -->
+                <include>io.gravitee.singularitee:gravitee-singularitee-plugin-engine-llama-cpp:zip</include>
+                <include>io.gravitee.singularitee:gravitee-singularitee-plugin-engine-onnx:zip</include>
+                <include>io.gravitee.singularitee:gravitee-singularitee-plugin-engine-gliner:zip</include>
             </includes>
             <excludes>
                 <exclude>io.gravitee.singularitee:gravitee-singularitee-plugin-break:jar</exclude>
@@ -91,8 +96,6 @@
                 <exclude>io.gravitee.singularitee:gravitee-singularitee-plugin-todo:*</exclude>
                 <exclude>io.gravitee.singularitee:gravitee-singularitee-plugin-decide:*</exclude>
                 <exclude>io.gravitee.singularitee:gravitee-singularitee-plugin-infer:*</exclude>
-                <exclude>io.gravitee.vllm:vLLM4j</exclude>
-                <exclude>io.gravitee.singularitee.inference:gravitee-singularitee-inference-vllm</exclude>
             </excludes>
         </dependencySet>
         <!-- Third-party JARs go to lib/ext/ -->
@@ -100,6 +103,8 @@
             <outputDirectory>lib/ext</outputDirectory>
             <excludes>
                 <exclude>io.gravitee.*:*:jar</exclude>
+                <!-- Plugin zips belong under plugins/ only. -->
+                <exclude>io.gravitee.singularitee:*:zip</exclude>
             </excludes>
         </dependencySet>
     </dependencySets>

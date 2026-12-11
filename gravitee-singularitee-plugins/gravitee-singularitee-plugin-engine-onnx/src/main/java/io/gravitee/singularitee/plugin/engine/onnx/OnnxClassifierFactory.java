@@ -21,6 +21,7 @@ import io.gravitee.singularitee.inference.api.classifier.ClassifierMode;
 import io.gravitee.singularitee.inference.onnx.bert.classifier.OnnxBertClassifierModel;
 import io.gravitee.singularitee.inference.onnx.bert.config.OnnxBertConfig;
 import io.gravitee.singularitee.inference.onnx.bert.resource.OnnxBertResource;
+import io.gravitee.singularitee.plugin.api.EngineLinkage;
 import io.gravitee.singularitee.plugin.api.EngineServices;
 import io.gravitee.singularitee.plugin.api.ModelEngineFactory;
 import io.reactivex.rxjava3.core.Single;
@@ -52,7 +53,7 @@ public final class OnnxClassifierFactory implements ModelEngineFactory<OnnxClass
     return new OnnxModelResolver(services.downloader(), services.modelsDirectory())
       .resolveClassifier(request)
       .observeOn(Schedulers.io())
-      .map(resolved -> create(resolved, services));
+      .map(EngineLinkage.checked(resolved -> create(resolved, services)));
   }
 
   /** Builds the engine from a request whose paths are local files. */

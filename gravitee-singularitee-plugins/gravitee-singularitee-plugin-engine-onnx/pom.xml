@@ -30,26 +30,44 @@
     <artifactId>gravitee-singularitee-plugin-engine-onnx</artifactId>
 
     <name>Gravitee.io - Singularitee - Plugin - Engine - ONNX</name>
-    <description>The ONNX Runtime engine: the onnx_classifier, onnx_embedding and onnx_reranker model types, with their codecs, factories, adapters and the ONNX resolver.</description>
+    <description>The ONNX Runtime engine plugin: the onnx_classifier, onnx_embedding and onnx_reranker model types, with their codecs, factories, adapters and the ONNX resolver. Its zip carries ONNX Runtime and the DJL tokenizers, and owns their native libraries.</description>
 
     <dependencies>
+        <!-- Shipped by the platform in lib/ and resolved parent-first: never in the zip. -->
         <dependency>
             <groupId>io.gravitee.singularitee</groupId>
             <artifactId>gravitee-singularitee-engine-adapter</artifactId>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>io.gravitee.singularitee.inference</groupId>
             <artifactId>gravitee-singularitee-inference-api</artifactId>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>io.gravitee.singularitee.inference</groupId>
             <artifactId>gravitee-singularitee-inference-math-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.gravitee.singularitee.inference</groupId>
+            <artifactId>gravitee-singularitee-inference-decision</artifactId>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>io.vertx</groupId>
             <artifactId>vertx-rx-java3</artifactId>
+            <scope>provided</scope>
         </dependency>
-        <!-- The bundled CPU onnxruntime is excluded so the native backend can be swapped via -Pcuda. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- What the zip carries: the inference module, the DJL tokenizers through it, and ONNX
+             Runtime. The bundled CPU onnxruntime is excluded so the native backend can be swapped
+             via -Pcuda. -->
         <dependency>
             <groupId>io.gravitee.singularitee.inference</groupId>
             <artifactId>gravitee-singularitee-inference-onnx</artifactId>
@@ -58,11 +76,16 @@
                     <groupId>com.microsoft.onnxruntime</groupId>
                     <artifactId>onnxruntime</artifactId>
                 </exclusion>
+                <!-- The platform ships it; the tokenizers take it parent-first. -->
+                <exclusion>
+                    <groupId>com.google.code.gson</groupId>
+                    <artifactId>gson</artifactId>
+                </exclusion>
             </exclusions>
         </dependency>
         <!-- ONNX Runtime native backend. Defaults to CPU ("onnxruntime"); -Pcuda selects
-             "onnxruntime_gpu". Shared with gliner4j-core, which declares ORT as provided, so one
-             swap covers the ONNX models and GLiNER. -->
+             "onnxruntime_gpu". The GLiNER engine runs on this copy too, so one swap covers the
+             ONNX models and GLiNER. -->
         <dependency>
             <groupId>com.microsoft.onnxruntime</groupId>
             <artifactId>${onnxruntime.artifactId}</artifactId>
@@ -84,6 +107,10 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-assembly-plugin</artifactId>
+            </plugin>
             <!-- An engine compiles against its binding, so at the project's Java level rather than
                  the step plugins' one. -->
             <plugin>

@@ -6,9 +6,9 @@
 
 The repository ships one CUDA image definition per engine (ONNX Runtime with GLiNER,
 llama.cpp, vLLM) plus a CPU image for development. Each engine loads its own native CUDA
-libraries, so they are not co-located: each image carries only its engine's jars (the
-`dist-*` Maven profiles) and `SingulariteeConfiguration` registers an engine only when its
-probe class is on the classpath. A vLLM image asked for a `llama_cpp` model is refused with
+libraries, so they are not co-located: each image carries only its engine's plugin zips under
+`plugins/` (the `dist-*` Maven profiles), and an engine that is not installed serves no model
+type. A vLLM image asked for a `llama_cpp` model is refused with
 `Unsupported model type: llama_cpp`, not a `NoClassDefFoundError`.
 
 No workspace is baked into the images by default. Mount one and point
