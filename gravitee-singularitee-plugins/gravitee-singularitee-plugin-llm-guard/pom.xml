@@ -31,6 +31,10 @@
     <name>Gravitee.io - Singularitee - Plugin - Llm Guard</name>
     <description>The llm_guard pipeline step: executor, config codec and tests. Core OSS step, always shipped.</description>
 
+    <properties>
+        <publish-folder-path>gravitee-singularitee/plugins/steps</publish-folder-path>
+    </properties>
+
     <build>
         <plugins>
             <plugin>

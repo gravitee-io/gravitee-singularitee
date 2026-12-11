@@ -31,6 +31,10 @@
     <name>Gravitee.io - Singularitee - Plugin - Break</name>
     <description>The break pipeline step: executor, config codec and tests. Core OSS step, always shipped.</description>
 
+    <properties>
+        <publish-folder-path>gravitee-singularitee/plugins/steps</publish-folder-path>
+    </properties>
+
     <build>
         <plugins>
             <plugin>

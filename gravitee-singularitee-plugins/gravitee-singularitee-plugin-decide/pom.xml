@@ -31,6 +31,10 @@
     <name>Gravitee.io - Singularitee - Plugin - Decide</name>
     <description>The decide pipeline step: typed questions answered by a decision model. Core OSS step, always shipped.</description>
 
+    <properties>
+        <publish-folder-path>gravitee-singularitee/plugins/steps</publish-folder-path>
+    </properties>
+
     <build>
         <plugins>
             <plugin>

@@ -5,7 +5,7 @@
 .git
 **/target
 # Keep only the assembled standalone distribution (exclude the rest of its target/,
-# notably the ~1.2GB distribution.zip, archive-tmp, site).
+# notably the ~1.2GB gravitee-singularitee-<version>.zip, archive-tmp, site).
 !gravitee-singularitee-standalone/gravitee-singularitee-standalone-distribution/target
 gravitee-singularitee-standalone/gravitee-singularitee-standalone-distribution/target/*
 !gravitee-singularitee-standalone/gravitee-singularitee-standalone-distribution/target/distribution
