@@ -38,7 +38,12 @@ class ChatTemplateOverrideYamlTest {
     "{% for message in messages %}<|{{ message.role }}|>{{ message.content }}{% endfor %}";
 
   private static InferStepConfig loadInferStep(Path workspace) throws IOException {
-    var result = YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs());
+    var result = YamlWorkspaceLoader.load(
+      workspace,
+      null,
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
+    );
     assertThat(result.pipelines()).hasSize(1);
     var pipeline = result.pipelines().get(0);
     assertThat(pipeline.steps()).hasSize(1);
@@ -183,7 +188,9 @@ class ChatTemplateOverrideYamlTest {
       """
     );
 
-    assertThatThrownBy(() -> YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs()))
+    assertThatThrownBy(() ->
+      YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs(), TestEngines.codecs())
+    )
       .isInstanceOf(IllegalArgumentException.class)
       .hasMessageContaining("resolves outside");
   }

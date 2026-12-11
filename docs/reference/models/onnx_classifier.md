@@ -73,7 +73,7 @@ Sequence-level with an explicit label list (`examples/classifier/toxicity-bert.y
 
 ## Options
 
-`onnx_classifier:` block (`WorkspaceDefinition.OnnxClassifierDef`).
+`onnx_classifier:` block (`OnnxDefinitions.OnnxClassifierDef`).
 
 | Key | Type | Default | Purpose |
 | --- | --- | --- | --- |

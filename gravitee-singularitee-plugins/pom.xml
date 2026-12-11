@@ -46,6 +46,10 @@
         <module>gravitee-singularitee-plugin-todo</module>
         <module>gravitee-singularitee-plugin-decide</module>
         <module>gravitee-singularitee-plugin-infer</module>
+        <module>gravitee-singularitee-plugin-engine-llama-cpp</module>
+        <module>gravitee-singularitee-plugin-engine-onnx</module>
+        <module>gravitee-singularitee-plugin-engine-gliner</module>
+        <module>gravitee-singularitee-plugin-engine-vllm</module>
     </modules>
 
     <dependencies>

@@ -20,6 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.gravitee.singularitee.engine.api.pipeline.model.PipelineModel;
 import io.gravitee.singularitee.engine.api.pipeline.model.StepModel;
 import io.gravitee.singularitee.plugin.decide.DecideStepConfig;
+import io.gravitee.singularitee.plugin.engine.gliner.GlinerDecisionConfig;
+import io.gravitee.singularitee.plugin.engine.llamacpp.LlamaCppDecisionConfig;
+import io.gravitee.singularitee.plugin.engine.vllm.VllmDecisionConfig;
 import io.gravitee.singularitee.plugin.route.RouteStepConfig;
 import io.gravitee.singularitee.plugin.route.RoutingStrategy;
 import io.gravitee.singularitee.plugin.test.TestStepPlugins;
@@ -106,7 +109,12 @@ class ExamplesWorkspaceTest {
   @ParameterizedTest(name = "{0}")
   @MethodSource("modelFragments")
   void model_fragment_declares_exactly_one_model(Path yaml) throws IOException {
-    var requests = YamlWorkspaceLoader.load(yaml, null, TestStepPlugins.codecs());
+    var requests = YamlWorkspaceLoader.load(
+      yaml,
+      null,
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
+    );
     var declared = requests.models().size() + requests.remoteModels().size();
 
     // One model per fragment is the whole contract: they share a logical id, so
@@ -121,7 +129,12 @@ class ExamplesWorkspaceTest {
   @ParameterizedTest(name = "{0}")
   @MethodSource("standaloneWorkspaces")
   void example_workspace_loads(Path yaml) throws IOException {
-    var requests = YamlWorkspaceLoader.load(yaml, null, TestStepPlugins.codecs());
+    var requests = YamlWorkspaceLoader.load(
+      yaml,
+      null,
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
+    );
 
     assertThat(requests).as("loader returned nothing for %s", yaml).isNotNull();
     boolean publishesNothing =
@@ -175,11 +188,12 @@ class ExamplesWorkspaceTest {
     assertThat(requests.models())
       .singleElement()
       .satisfies(model -> {
-        assertThat(model.hasLlamaCppDecision()).isTrue();
-        assertThat(model.modelPath()).isEqualTo("Qwen3-0.6B-Q8_0.gguf");
-        assertThat(model.llamaCppDecision().custom()).isTrue();
-        assertThat(model.llamaCppDecision().promptSource()).isEqualTo("chat");
-        assertThat(model.llamaCppDecision().nParallel()).isEqualTo(2);
+        var decision = (LlamaCppDecisionConfig) model.config();
+        assertThat(model.type()).isEqualTo("llama_cpp_decision");
+        assertThat(decision.path()).isEqualTo("Qwen3-0.6B-Q8_0.gguf");
+        assertThat(decision.custom()).isTrue();
+        assertThat(decision.promptSource()).isEqualTo("chat");
+        assertThat(decision.nParallel()).isEqualTo(2);
       });
   }
 
@@ -190,9 +204,11 @@ class ExamplesWorkspaceTest {
     assertThat(requests.models())
       .singleElement()
       .satisfies(model -> {
-        assertThat(model.hasGlinerDecision()).isTrue();
+        assertThat(model.type()).isEqualTo("gliner_decision");
         assertThat(model.modelName()).isEqualTo("fastino/GLiNER2.5-Decide");
-        assertThat(model.glinerDecision().modelDir()).isEqualTo("models/decide-llamacpp");
+        assertThat(((GlinerDecisionConfig) model.config()).modelDir()).isEqualTo(
+          "models/decide-llamacpp"
+        );
       });
   }
 
@@ -203,14 +219,11 @@ class ExamplesWorkspaceTest {
     assertThat(requests.models())
       .singleElement()
       .satisfies(model -> {
-        assertThat(model.hasVllmDecision()).isTrue();
+        var decision = (VllmDecisionConfig) model.config();
+        assertThat(model.type()).isEqualTo("vllm_decision");
         assertThat(model.modelName()).isEqualTo("vllm-sr/Decision-2.0-Kai-0.6B");
-        assertThat(model.vllmDecision().device()).isEqualTo("auto");
-        assertThat(model.vllmDecision().classifier().options()).containsOnlyKeys(
-          "billing",
-          "account",
-          "other"
-        );
+        assertThat(decision.device()).isEqualTo("auto");
+        assertThat(decision.classifier().options()).containsOnlyKeys("billing", "account", "other");
       });
   }
 
@@ -221,11 +234,12 @@ class ExamplesWorkspaceTest {
     assertThat(requests.models())
       .singleElement()
       .satisfies(model -> {
-        assertThat(model.hasVllmDecision()).isTrue();
-        assertThat(model.vllmDecision().custom()).isTrue();
-        assertThat(model.vllmDecision().promptSource()).isEqualTo("chat");
-        assertThat(model.vllmDecision().reverse()).isTrue();
-        assertThat(model.vllmDecision().vllm().maxModelLen()).isEqualTo(4096);
+        var decision = (VllmDecisionConfig) model.config();
+        assertThat(model.type()).isEqualTo("vllm_decision");
+        assertThat(decision.custom()).isTrue();
+        assertThat(decision.promptSource()).isEqualTo("chat");
+        assertThat(decision.reverse()).isTrue();
+        assertThat(decision.vllm().maxModelLen()).isEqualTo(4096);
       });
   }
 
@@ -234,9 +248,9 @@ class ExamplesWorkspaceTest {
     var requests = load("decision/qwen3-0.6b-triage.yaml");
 
     assertThat(requests.models())
-      .filteredOn(ModelLoadRequest::hasLlamaCppDecision)
+      .filteredOn(model -> model.config() instanceof LlamaCppDecisionConfig)
       .singleElement()
-      .satisfies(model -> assertThat(model.llamaCppDecision().reverse()).isTrue());
+      .satisfies(model -> assertThat(((LlamaCppDecisionConfig) model.config()).reverse()).isTrue());
 
     var triage = pipeline(requests, "triage");
     var decide = (DecideStepConfig) step(triage, "decide").config();
@@ -257,7 +271,8 @@ class ExamplesWorkspaceTest {
     return YamlWorkspaceLoader.load(
       examplesDir().resolve(relative),
       null,
-      TestStepPlugins.codecs()
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
     );
   }
 
@@ -285,7 +300,8 @@ class ExamplesWorkspaceTest {
     var requests = YamlWorkspaceLoader.load(
       examplesDir().resolve(relative),
       null,
-      TestStepPlugins.codecs()
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
     );
     assertThat(requests.pipelines()).hasSize(1);
     return requests.pipelines().get(0);

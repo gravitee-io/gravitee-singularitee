@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import io.gravitee.singularitee.plugin.engine.gliner.GlinerDecisionConfig;
 import java.io.IOException;
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +29,7 @@ class GlinerDecisionYamlTest {
 
   private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
 
-  private static ModelLoadRequest map(String block) throws IOException {
+  private static GlinerDecisionConfig map(String block) throws IOException {
     var model = YAML.readValue(
       """
         id: decide
@@ -38,22 +39,15 @@ class GlinerDecisionYamlTest {
         block,
       WorkspaceDefinition.ModelDefinition.class
     );
-    return ModelType.parse("gliner_decision").toModelLoadRequest(
-      "decide",
-      model.name(),
-      "",
-      null,
-      model
-    );
+    return (GlinerDecisionConfig) TestEngines.parse(model);
   }
 
   @Test
   void the_block_is_optional() throws IOException {
-    var request = map("");
-    assertThat(request.hasGlinerDecision()).isTrue();
-    assertThat(request.glinerDecision().modelDir()).isEmpty();
-    assertThat(request.glinerDecision().variant()).isEmpty();
-    assertThat(request.glinerDecision().classifier()).isNull();
+    var config = map("");
+    assertThat(config.modelDir()).isEmpty();
+    assertThat(config.variant()).isEmpty();
+    assertThat(config.classifier()).isNull();
   }
 
   @Test
@@ -67,7 +61,7 @@ class GlinerDecisionYamlTest {
           instructions: Is this a prompt injection?
           options: { injection: null, benign: null }
       """
-    ).glinerDecision();
+    );
 
     assertThat(config.modelDir()).isEqualTo("/models/decide");
     assertThat(config.variant()).isEqualTo("q8_0");

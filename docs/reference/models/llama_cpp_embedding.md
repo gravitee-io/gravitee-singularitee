@@ -30,7 +30,7 @@ workspace:
 
 ## Options
 
-`llama_cpp_embedding:` block (`WorkspaceDefinition.LlamaCppEmbeddingDef`).
+`llama_cpp_embedding:` block (`LlamaCppDefinitions.LlamaCppEmbeddingDef`).
 
 | Key | Type | Default | Purpose |
 | --- | --- | --- | --- |

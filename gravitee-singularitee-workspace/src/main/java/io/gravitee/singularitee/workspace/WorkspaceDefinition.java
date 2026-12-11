@@ -20,6 +20,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.gravitee.singularitee.engine.api.model.ModelLoadRequest;
 import java.util.List;
 import java.util.Map;
 
@@ -200,9 +201,10 @@ public record WorkspaceDefinition(
   /**
    * A model published by the workspace.
    *
-   * <p>{@code type:} selects which engine block below is read; the others are ignored.
-   * {@code remote_*} types are proxies to a {@code remote:} endpoint and {@code regex} /
-   * {@code composite_classifier} run in-process without native code.
+   * <p>{@code type:} is either a {@link CoreModelType}, whose block is modelled here
+   * ({@code remote_*} types are proxies to a {@code remote:} endpoint, {@code regex} /
+   * {@code composite_classifier} / {@code llm_token_classifier} run in-process without native
+   * code), or a type an engine declares, whose blocks stay untyped in {@link #blocks}.
    */
   @JsonIgnoreProperties(ignoreUnknown = true)
   public record ModelDefinition(
@@ -210,7 +212,7 @@ public record WorkspaceDefinition(
     @JsonProperty("id") String id,
     /** {@code name}: HuggingFace repository id or local path the weights load from. */
     @JsonProperty("name") String name,
-    /** {@code type}: one of the {@link ModelType} wire names ({@code llama_cpp}, {@code vllm}, ...). Required. */
+    /** {@code type}: a core or engine model type ({@code llama_cpp}, {@code vllm}, {@code regex}, ...). Required. */
     @JsonProperty("type") String type,
     /** {@code server}: id of the {@code remote:} endpoint serving a {@code remote_*} model. */
     @JsonProperty("server") String server,
@@ -237,36 +239,18 @@ public record WorkspaceDefinition(
     @JsonProperty("memory_check") String memoryCheck,
     /** {@code download}: narrows which repository files are fetched. */
     @JsonProperty("download") DownloadDef download,
-    /** {@code llama_cpp}: engine block for {@code type: llama_cpp}. */
-    @JsonProperty("llama_cpp") LlamaCppDef llamaCpp,
-    /** {@code vllm}: engine block for {@code type: vllm}. */
-    @JsonProperty("vllm") VllmDef vllm,
-    /** {@code onnx_classifier}: engine block for {@code type: onnx_classifier}. */
-    @JsonProperty("onnx_classifier") OnnxClassifierDef onnxClassifier,
-    /** {@code onnx_embedding}: engine block for {@code type: onnx_embedding}. */
-    @JsonProperty("onnx_embedding") OnnxEmbeddingDef onnxEmbedding,
-    /** {@code gliner_classifier}: engine block for {@code type: gliner_classifier}. */
-    @JsonProperty("gliner_classifier") GlinerClassifierDef glinerClassifier,
-    /** {@code gliner_ner}: engine block for {@code type: gliner_ner}. */
-    @JsonProperty("gliner_ner") GlinerNerDef glinerNer,
     /** {@code regex}: patterns for {@code type: regex}. */
     @JsonProperty("regex") RegexDef regex,
     /** {@code composite_classifier}: member models for {@code type: composite_classifier}. */
     @JsonProperty("composite_classifier") CompositeClassifierDef compositeClassifier,
     /** {@code llm_token_classifier}: generating model and prompt for {@code type: llm_token_classifier}. */
     @JsonProperty("llm_token_classifier") LlmTokenClassifierDef llmTokenClassifier,
-    /** {@code onnx_reranker}: engine block for {@code type: onnx_reranker}. */
-    @JsonProperty("onnx_reranker") OnnxRerankerDef onnxReranker,
-    /** {@code llama_cpp_embedding}: engine block for {@code type: llama_cpp_embedding}. */
-    @JsonProperty("llama_cpp_embedding") LlamaCppEmbeddingDef llamaCppEmbedding,
-    /** {@code llama_cpp_reranker}: engine block for {@code type: llama_cpp_reranker}. */
-    @JsonProperty("llama_cpp_reranker") LlamaCppRerankerDef llamaCppReranker,
-    /** {@code llama_cpp_decision}: engine block for {@code type: llama_cpp_decision}. */
-    @JsonProperty("llama_cpp_decision") LlamaCppDecisionDef llamaCppDecision,
-    /** {@code vllm_decision}: engine block for {@code type: vllm_decision}. */
-    @JsonProperty("vllm_decision") VllmDecisionDef vllmDecision,
-    /** {@code gliner_decision}: engine block for {@code type: gliner_decision}. */
-    @JsonProperty("gliner_decision") GlinerDecisionDef glinerDecision
+    /**
+     * Every other key of the entry, untyped: the engine blocks ({@code llama_cpp:},
+     * {@code vllm:}, ...). An engine owns the schema of its own blocks and reads them through
+     * the codec of the model's {@code type:}.
+     */
+    @JsonAnySetter Map<String, Object> blocks
   ) {
     /** Returns {@code true} unless the workspace explicitly hid this model. */
     public boolean isVisible() {
@@ -294,420 +278,6 @@ public record WorkspaceDefinition(
   public record DownloadDef(
     /** {@code exclude}: glob patterns of repository files to skip. Blank entries are ignored. */
     @JsonProperty("exclude") List<String> exclude
-  ) {}
-
-  /**
-   * The {@code llama_cpp:} engine block.
-   *
-   * <p>Numeric zero and empty string leave the engine default in place. Boxed booleans
-   * distinguish "unset" from an explicit {@code false}.
-   */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record LlamaCppDef(
-    /** {@code path}: GGUF file name inside the repository, or a local file path. */
-    @JsonProperty("path") String path,
-    /** {@code n_ctx}: context window per sequence in tokens. Total KV is {@code n_ctx * n_seq_max}. */
-    @JsonProperty("n_ctx") int nCtx,
-    /** {@code n_batch}: logical batch size for prompt processing. */
-    @JsonProperty("n_batch") int nBatch,
-    /** {@code n_ubatch}: physical micro-batch size. */
-    @JsonProperty("n_ubatch") int nUbatch,
-    /** {@code n_seq_max}: concurrent sequences (slots). */
-    @JsonProperty("n_seq_max") int nSeqMax,
-    /** {@code n_gpu_layers}: layers offloaded to the GPU; a large value offloads all. */
-    @JsonProperty("n_gpu_layers") int nGpuLayers,
-    /** {@code n_threads}: CPU threads to decode a single token. Zero = llama.cpp default. */
-    @JsonProperty("n_threads") int nThreads,
-    /** {@code n_threads_batch}: CPU threads to decode several tokens at once. Zero = llama.cpp default. */
-    @JsonProperty("n_threads_batch") int nThreadsBatch,
-    /** {@code pooling_type}: llama.cpp pooling enum name ({@code MEAN}, {@code CLS}, {@code LAST}, {@code RANK}). */
-    @JsonProperty("pooling_type") String poolingType,
-    /** {@code attention_type}: llama.cpp attention enum name. */
-    @JsonProperty("attention_type") String attentionType,
-    /** {@code flash_attn_type}: llama.cpp flash-attention enum name ({@code AUTO}, {@code ENABLED}, {@code DISABLED}). */
-    @JsonProperty("flash_attn_type") String flashAttnType,
-    /** {@code offload_kqv}: keep the KV cache on the GPU. Unset = engine default. */
-    @JsonProperty("offload_kqv") Boolean offloadKqv,
-    /** {@code lora_path}: LoRA adapter applied at load. */
-    @JsonProperty("lora_path") String loraPath,
-    /** {@code mmproj_path}: multimodal projector file; enables image/audio input. */
-    @JsonProperty("mmproj_path") String mmprojPath,
-    /** {@code media_marker}: marker injected once per attachment. Unset = the mtmd default. */
-    @JsonProperty("media_marker") String mediaMarker,
-    /** {@code mtp}: enable multi-token prediction on models that ship a NextN head. Default {@code false}. */
-    @JsonProperty("mtp") boolean mtp,
-    /** {@code speculative}: draft-model speculative decoding parameters. */
-    @JsonProperty("speculative") SpeculativeDef speculative,
-    /** {@code use_mlock}: pin the weights in RAM. Unset = engine default. */
-    @JsonProperty("use_mlock") Boolean useMlock,
-    /** {@code cache_type_k}: KV cache key type (for example {@code q8_0}). */
-    @JsonProperty("cache_type_k") String cacheTypeK,
-    /** {@code cache_type_v}: KV cache value type; quantised values need flash attention. */
-    @JsonProperty("cache_type_v") String cacheTypeV,
-    /** {@code prompt_cache}: reuse the KV prefix across requests. Unset = engine default. */
-    @JsonProperty("prompt_cache") Boolean promptCache,
-    /** {@code prompt_cache_min_tokens}: shortest prefix worth caching. */
-    @JsonProperty("prompt_cache_min_tokens") int promptCacheMinTokens,
-    /** {@code eog_ramp_start}: fraction of {@code max_tokens} after which end-of-generation is biased up. Unset = disabled. */
-    @JsonProperty("eog_ramp_start") Float eogRampStart,
-    /** {@code eog_ramp_max_bias}: logit bias reached at the end of the ramp. */
-    @JsonProperty("eog_ramp_max_bias") Float eogRampMaxBias,
-    /** {@code draft_model}: HuggingFace repository of the speculative draft model. */
-    @JsonProperty("draft_model") String draftModel,
-    /** {@code draft_path}: GGUF file of the draft model. */
-    @JsonProperty("draft_path") String draftPath,
-    /** {@code eagle3_model}: HuggingFace repository of an EAGLE-3 draft head. */
-    @JsonProperty("eagle3_model") String eagle3Model,
-    /** {@code eagle3_path}: GGUF file of the EAGLE-3 draft head. */
-    @JsonProperty("eagle3_path") String eagle3Path
-  ) {}
-
-  /** The {@code llama_cpp.speculative:} block. Zero leaves the engine default in place. */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record SpeculativeDef(
-    /** {@code n_draft}: tokens drafted per step. */
-    @JsonProperty("n_draft") int nDraft,
-    /** {@code draft_min}: minimum draft length before verification. */
-    @JsonProperty("draft_min") int draftMin,
-    /** {@code p_min}: minimum draft token probability to keep drafting. */
-    @JsonProperty("p_min") float pMin,
-    /** {@code temperature}: draft sampling temperature. Unset = engine default. */
-    @JsonProperty("temperature") Float temperature,
-    /** {@code top_k}: draft top-k. */
-    @JsonProperty("top_k") int topK,
-    /** {@code top_p}: draft top-p. Unset = engine default. */
-    @JsonProperty("top_p") Float topP,
-    /** {@code seed}: draft sampler seed. Unset = engine default. */
-    @JsonProperty("seed") Long seed
-  ) {}
-
-  /**
-   * The {@code vllm:} engine block.
-   *
-   * <p>Numeric zero and empty string leave the engine default in place.
-   */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record VllmDef(
-    /** {@code dtype}: weight dtype ({@code auto}, {@code bfloat16}, ...). */
-    @JsonProperty("dtype") String dtype,
-    /** {@code max_model_len}: context window in tokens. */
-    @JsonProperty("max_model_len") int maxModelLen,
-    /** {@code max_num_seqs}: concurrent sequences. */
-    @JsonProperty("max_num_seqs") int maxNumSeqs,
-    /** {@code gpu_memory_utilization}: fraction of GPU memory vLLM may claim. */
-    @JsonProperty("gpu_memory_utilization") double gpuMemoryUtilization,
-    /** {@code max_num_batched_tokens}: tokens per scheduler step. */
-    @JsonProperty("max_num_batched_tokens") int maxNumBatchedTokens,
-    /** {@code enforce_eager}: disable CUDA graphs. Default {@code false}. */
-    @JsonProperty("enforce_eager") boolean enforceEager,
-    /** {@code trust_remote_code}: allow the checkpoint's custom Python code. Default {@code false}. */
-    @JsonProperty("trust_remote_code") boolean trustRemoteCode,
-    /** {@code quantization}: quantisation scheme name. */
-    @JsonProperty("quantization") String quantization,
-    /** {@code seed}: sampler seed. */
-    @JsonProperty("seed") int seed,
-    /**
-     * {@code enable_prefix_caching}: vLLM native prefix cache. Boxed so an omitted key stays
-     * distinct from an explicit {@code false}.
-     */
-    @JsonProperty("enable_prefix_caching") Boolean enablePrefixCaching,
-    /** {@code enable_chunked_prefill}: chunked prefill scheduling. Default {@code false}. */
-    @JsonProperty("enable_chunked_prefill") boolean enableChunkedPrefill,
-    /** {@code kv_cache_dtype}: KV cache dtype ({@code auto}, {@code fp8}, ...). */
-    @JsonProperty("kv_cache_dtype") String kvCacheDtype,
-    /** {@code enable_lora}: accept per-request LoRA adapters. Default {@code false}. */
-    @JsonProperty("enable_lora") boolean enableLora,
-    /** {@code max_loras}: adapters resident at once. */
-    @JsonProperty("max_loras") int maxLoras,
-    /** {@code max_lora_rank}: highest adapter rank accepted. */
-    @JsonProperty("max_lora_rank") int maxLoraRank,
-    /** {@code enable_sleep_mode}: allow the engine to release GPU memory while idle. Unset = engine default. */
-    @JsonProperty("enable_sleep_mode") Boolean enableSleepMode,
-    /**
-     * {@code tensor_parallel_size}: GPUs per model replica. Zero falls back to the server-wide
-     * {@code ai.vllm.*} setting, then to vLLM's default.
-     */
-    @JsonProperty("tensor_parallel_size") int tensorParallelSize,
-    /** {@code pipeline_parallel_size}: pipeline stages. Zero falls back like {@code tensor_parallel_size}. */
-    @JsonProperty("pipeline_parallel_size") int pipelineParallelSize,
-    /** {@code distributed_executor_backend}: {@code mp} or {@code ray}. Empty falls back like {@code tensor_parallel_size}. */
-    @JsonProperty("distributed_executor_backend") String distributedExecutorBackend,
-    /** {@code prompt_cache}: alias for {@code enable_prefix_caching}; either key enables the prefix cache. */
-    @JsonProperty("prompt_cache") Boolean promptCache,
-    /**
-     * {@code lora_repo}: HuggingFace repository holding the default LoRA adapter. Empty means the model's
-     * own repository ({@code name}).
-     */
-    @JsonProperty("lora_repo") String loraRepo,
-    /**
-     * {@code lora_path}: the adapter directory (PEFT {@code adapter_config.json} + weights), relative to
-     * {@code lora_repo}, or an absolute local directory. Applied to every request that names no adapter.
-     * Requires {@code enable_lora}.
-     */
-    @JsonProperty("lora_path") String loraPath,
-    /** {@code lora_name}: the adapter's name inside vLLM. Default {@code default}. */
-    @JsonProperty("lora_name") String loraName
-  ) {}
-
-  /** The {@code onnx_classifier:} engine block (BERT-family sequence or token classifier). */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record OnnxClassifierDef(
-    /** {@code model_path}: ONNX graph, repository-relative or local. */
-    @JsonProperty("model_path") String modelPath,
-    /** {@code tokenizer_path}: {@code tokenizer.json}, repository-relative or local. */
-    @JsonProperty("tokenizer_path") String tokenizerPath,
-    /** {@code config_json_path}: {@code config.json} carrying {@code id2label}. */
-    @JsonProperty("config_json_path") String configJsonPath,
-    /** {@code labels}: explicit label list overriding {@code id2label}. */
-    @JsonProperty("labels") List<String> labels,
-    /** {@code max_sequence_length}: truncation length in tokens. Zero = engine default. */
-    @JsonProperty("max_sequence_length") int maxSequenceLength,
-    /** {@code classifier_mode}: {@code SEQUENCE} (whole input, default) or {@code TOKEN} (spans / NER). */
-    @JsonProperty("classifier_mode") String classifierMode
-  ) {}
-
-  /** The {@code onnx_embedding:} engine block. */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record OnnxEmbeddingDef(
-    /** {@code model_path}: ONNX graph, repository-relative or local. */
-    @JsonProperty("model_path") String modelPath,
-    /** {@code tokenizer_path}: {@code tokenizer.json}, repository-relative or local. */
-    @JsonProperty("tokenizer_path") String tokenizerPath,
-    /** {@code config_json_path}: the model's {@code config.json}. */
-    @JsonProperty("config_json_path") String configJsonPath,
-    /** {@code max_sequence_length}: truncation length in tokens. Zero = engine default. */
-    @JsonProperty("max_sequence_length") int maxSequenceLength,
-    /** {@code pooling_mode}: {@code MEAN} (default) or {@code CLS}; follow the model card. */
-    @JsonProperty("pooling_mode") String poolingMode,
-    /** {@code normalize}: L2-normalise vectors. Default {@code false}. */
-    @JsonProperty("normalize") boolean normalize
-  ) {}
-
-  /** The {@code onnx_reranker:} engine block (cross-encoder). */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record OnnxRerankerDef(
-    /** {@code model_path}: ONNX graph, repository-relative or local. */
-    @JsonProperty("model_path") String modelPath,
-    /** {@code tokenizer_path}: {@code tokenizer.json}, repository-relative or local. */
-    @JsonProperty("tokenizer_path") String tokenizerPath,
-    /** {@code config_json_path}: the model's {@code config.json}. */
-    @JsonProperty("config_json_path") String configJsonPath,
-    /** {@code max_sequence_length}: truncation length for the query/document pair. Zero = engine default. */
-    @JsonProperty("max_sequence_length") int maxSequenceLength,
-    /** {@code scoring}: {@code SIGMOID}, {@code SOFTMAX} or {@code LOGIT}. Unset = auto-detect from the head. */
-    @JsonProperty("scoring") String scoring
-  ) {}
-
-  /**
-   * The {@code llama_cpp_embedding:} engine block.
-   *
-   * <p>Wraps a {@link LlamaCppDef} for engine parameters plus an optional prompt template for
-   * instruction-aware models such as Qwen3-Embedding.
-   */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record LlamaCppEmbeddingDef(
-    /** {@code llama_cpp}: nested engine block; {@code pooling_type} selects the pooling. */
-    @JsonProperty("llama_cpp") LlamaCppDef llamaCpp,
-    /**
-     * {@code embedding_template}: wraps the raw text before tokenisation, with {@code {text}}
-     * as the placeholder. Leave unset for models that accept plain text.
-     */
-    @JsonProperty("embedding_template") String embeddingTemplate
-  ) {}
-
-  /**
-   * The {@code llama_cpp_reranker:} engine block (cross-encoder).
-   *
-   * <p>The GGUF must export a classifier head and the nested block must set
-   * {@code pooling_type: RANK}.
-   */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record LlamaCppRerankerDef(
-    /** {@code llama_cpp}: nested engine block. */
-    @JsonProperty("llama_cpp") LlamaCppDef llamaCpp,
-    /**
-     * {@code scoring}: {@code SIGMOID} (1-logit heads), {@code SOFTMAX} (2-class heads) or
-     * {@code LOGIT} (raw score). Unset = auto-detect.
-     */
-    @JsonProperty("scoring") String scoring,
-    /**
-     * {@code rerank_template}: prompt for chat-style rerankers, with {@code {query}} and
-     * {@code {document}} placeholders. Unset = plain concatenation (BERT-family models).
-     */
-    @JsonProperty("rerank_template") String rerankTemplate
-  ) {}
-
-  /**
-   * The {@code llama_cpp_decision:} engine block: a decision model answering typed questions in
-   * one forward pass.
-   *
-   * <p>A native decision GGUF declares its family in its metadata; {@code family: custom} turns
-   * any causal model into one, scored on the label {@code codes}.
-   */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record LlamaCppDecisionDef(
-    /** {@code path}: GGUF file name inside the repository, or a local file path. */
-    @JsonProperty("path") String path,
-    /** {@code family}: {@code auto} (read from the model, default) or {@code custom}. */
-    @JsonProperty("family") String family,
-    /** {@code codes}: custom only, one single-token label code per option position. Unset = {@code A..Z}. */
-    @JsonProperty("codes") List<String> codes,
-    /** {@code debias}: custom only, {@code reverse} scores each choice in both option orders. Unset = {@code none}. */
-    @JsonProperty("debias") String debias,
-    /** {@code prompt}: where prompts come from. */
-    @JsonProperty("prompt") DecisionPromptDef prompt,
-    /** {@code temperatures}: overrides of the model's calibration temperatures, same keys. */
-    @JsonProperty("temperatures") Map<String, Float> temperatures,
-    /** {@code n_ctx}: context size per decider. Zero = 8192. */
-    @JsonProperty("n_ctx") int nCtx,
-    /** {@code n_batch}: batch size; laya, kev and clef prompts must fit in one. Zero = family default. */
-    @JsonProperty("n_batch") int nBatch,
-    /** {@code n_seq_max}: label families, sequences per decider (one holds the shared prefix). Zero = 8. */
-    @JsonProperty("n_seq_max") int nSeqMax,
-    /** {@code n_parallel}: deciders in the pool, each with its own context. Zero = 1. */
-    @JsonProperty("n_parallel") int nParallel,
-    /** {@code n_gpu_layers}: layers offloaded to the GPU. Zero = all. */
-    @JsonProperty("n_gpu_layers") int nGpuLayers,
-    /** {@code n_threads}: CPU threads to decode a single token. Zero = llama.cpp default. */
-    @JsonProperty("n_threads") int nThreads,
-    /** {@code n_threads_batch}: CPU threads to decode several tokens at once. Zero = llama.cpp default. */
-    @JsonProperty("n_threads_batch") int nThreadsBatch,
-    /** {@code lora_path}: LoRA adapter file in the same repository, attached to every decider. */
-    @JsonProperty("lora_path") String loraPath,
-    /** {@code as_classifier}: a choice question that also publishes the model as a classifier. */
-    @JsonProperty("as_classifier") DecisionClassifierDef asClassifier
-  ) {}
-
-  /**
-   * The {@code vllm_decision:} engine block: a vLLM Semantic Router decision model, run in-process
-   * by its own model runtime. The model is the entry's {@code name}: a built-in id such as
-   * {@code vllm-sr/Decision-2.0-Kai-0.6B}, or a local package directory.
-   */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record VllmDecisionDef(
-    /**
-     * {@code family}: {@code decision1}, {@code decision2} or {@code decision3} (vLLM Semantic Router models, run by
-     * their own runtime), or {@code custom} (any causal model vLLM serves, scored on label codes).
-     * Unset = read from a built-in id.
-     */
-    @JsonProperty("family") String family,
-    /** {@code revision}: a Hub revision instead of the runtime's pin. */
-    @JsonProperty("revision") String revision,
-    /** {@code device}: {@code auto} (default), {@code cpu}, {@code cuda}, {@code cuda:1}, {@code mps}, {@code rocm}. */
-    @JsonProperty("device") String device,
-    /** {@code profile}: {@code exact} (default) or a faster profile the model enables. */
-    @JsonProperty("profile") String profile,
-    /** {@code engine}: {@code auto} (default), {@code native} or {@code onnxruntime}. */
-    @JsonProperty("engine") String engine,
-    /** {@code memory_budget_gib}: device memory the model may use. Unset = the runtime's choice. */
-    @JsonProperty("memory_budget_gib") Double memoryBudgetGib,
-    /** {@code threads}: CPU threads the runtime may use. Unset = the runtime's choice. */
-    @JsonProperty("threads") Integer threads,
-    /** {@code cache_dir}: where model files are downloaded. Unset = the server's models directory. */
-    @JsonProperty("cache_dir") String cacheDir,
-    /** {@code offline}: load from the cache only, without contacting the Hub. */
-    @JsonProperty("offline") Boolean offline,
-    /** {@code as_classifier}: a choice question that also publishes the model as a classifier. */
-    @JsonProperty("as_classifier") DecisionClassifierDef asClassifier,
-    /** {@code codes}: custom only, one single-token label code per option position. Unset = {@code A..Z}. */
-    @JsonProperty("codes") List<String> codes,
-    /** {@code debias}: custom only, {@code reverse} scores each choice in both option orders. Unset = {@code none}. */
-    @JsonProperty("debias") String debias,
-    /** {@code prompt}: custom only, where prompts come from ({@code chat}, {@code none} or a {@code templates:} id). */
-    @JsonProperty("prompt") DecisionPromptDef prompt,
-    /** {@code temperatures}: custom only, calibration temperatures keyed like {@code choice.3_5}. */
-    @JsonProperty("temperatures") Map<String, Float> temperatures,
-    /** {@code vllm}: custom only, the vLLM engine block, as for {@code type: vllm}. */
-    @JsonProperty("vllm") VllmDef vllm
-  ) {}
-
-  /**
-   * The {@code as_classifier:} block of a decision model: classifying a text asks this one choice
-   * question, so classify, guard and route steps take the model like any classifier. Labels a
-   * request sends replace {@code options} for that request.
-   */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record DecisionClassifierDef(
-    /** {@code instructions}: the question; a generic one when unset. */
-    @JsonProperty("instructions") Object instructions,
-    /**
-     * {@code options}: label to description (or null), in prompt order; unset, every request sends
-     * its labels.
-     */
-    @JsonProperty("options") Map<String, Object> options
-  ) {}
-
-  /** The {@code prompt:} block of a decision model. */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record DecisionPromptDef(
-    /**
-     * {@code template}: {@code model} (the GGUF's {@code systemone}, default for native models),
-     * {@code chat} (custom only: the chat template around a shipped instruction), {@code none}
-     * (caller-rendered prompts only, default for custom models), or the id of a {@code templates:}
-     * entry.
-     */
-    @JsonProperty("template") String template,
-    /** {@code prefill}: {@code chat} only, appended after the generation prompt. Unset = {@code "Answer: ("}. */
-    @JsonProperty("prefill") String prefill
-  ) {}
-
-  /** One zero-shot label of a {@code gliner_classifier}. */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record GlinerLabelDef(
-    /** {@code name}: label returned in results. */
-    @JsonProperty("name") String name,
-    /** {@code description}: natural-language gloss the model matches against. */
-    @JsonProperty("description") String description
-  ) {}
-
-  /** The {@code gliner_classifier:} engine block (zero-shot sequence classification). */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record GlinerClassifierDef(
-    /** {@code model_dir}: directory holding the ONNX export and tokenizer. */
-    @JsonProperty("model_dir") String modelDir,
-    /** {@code labels}: candidate labels; requests may override them. */
-    @JsonProperty("labels") List<GlinerLabelDef> labels,
-    /** {@code threshold}: minimum score for a label to be reported. Zero = engine default. */
-    @JsonProperty("threshold") float threshold,
-    /** {@code variant}: runtime variant subfolder ({@code onnx}, {@code onnx_fp16}, ...). */
-    @JsonProperty("variant") String variant,
-    /** {@code token_cap}: maximum tokens per chunk, sent when positive. */
-    @JsonProperty("token_cap") int tokenCap
-  ) {}
-
-  /** The {@code gliner_decision:} engine block (typed questions on a GLiNER2 classifier). */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record GlinerDecisionDef(
-    /** {@code model_dir}: local bundle directory; unset, the bundle is downloaded from {@code name}. */
-    @JsonProperty("model_dir") String modelDir,
-    /** {@code variant}: ONNX variant folder, or the GGUF quantisation of a llama.cpp bundle. */
-    @JsonProperty("variant") String variant,
-    /** {@code as_classifier}: also publish the model as a classifier. */
-    @JsonProperty("as_classifier") DecisionClassifierDef asClassifier
-  ) {}
-
-  /** One entity type of a {@code gliner_ner} model. */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record GlinerEntityDef(
-    /** {@code name}: entity label returned on each span. */
-    @JsonProperty("name") String name,
-    /** {@code description}: natural-language gloss the model matches against. */
-    @JsonProperty("description") String description
-  ) {}
-
-  /** The {@code gliner_ner:} engine block (zero-shot span extraction). */
-  @JsonIgnoreProperties(ignoreUnknown = true)
-  public record GlinerNerDef(
-    /** {@code model_dir}: directory holding the ONNX export and tokenizer. */
-    @JsonProperty("model_dir") String modelDir,
-    /** {@code entities}: entity types to extract. */
-    @JsonProperty("entities") List<GlinerEntityDef> entities,
-    /** {@code threshold}: minimum span score. Zero = engine default. */
-    @JsonProperty("threshold") float threshold,
-    /** {@code variant}: runtime variant subfolder ({@code onnx}, {@code onnx_fp16}, ...). */
-    @JsonProperty("variant") String variant,
-    /** {@code token_cap}: maximum tokens per chunk, sent when positive. */
-    @JsonProperty("token_cap") int tokenCap
   ) {}
 
   // ── Client-local model defs (pure Java, no proto) ─────────────────────────

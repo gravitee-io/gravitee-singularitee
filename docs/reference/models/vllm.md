@@ -82,7 +82,7 @@ llama.cpp's format, not vLLM's), the config declares no rank `r`, or the adapter
 
 ## Options
 
-`vllm:` block (`WorkspaceDefinition.VllmDef`). Defaults are what `VllmEngineFactory` applies.
+`vllm:` block (`VllmDefinitions.VllmDef`). Defaults are what `VllmEngineFactory` applies.
 
 | Key | Type | Default | Purpose |
 | --- | --- | --- | --- |

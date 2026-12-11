@@ -37,7 +37,7 @@ block.
 
 ## Options
 
-`onnx_embedding:` block (`WorkspaceDefinition.OnnxEmbeddingDef`).
+`onnx_embedding:` block (`OnnxDefinitions.OnnxEmbeddingDef`).
 
 | Key | Type | Default | Purpose |
 | --- | --- | --- | --- |

@@ -30,7 +30,7 @@ workspace:
 
 ## Options
 
-`llama_cpp_reranker:` block (`WorkspaceDefinition.LlamaCppRerankerDef`).
+`llama_cpp_reranker:` block (`LlamaCppDefinitions.LlamaCppRerankerDef`).
 
 | Key | Type | Default | Purpose |
 | --- | --- | --- | --- |
