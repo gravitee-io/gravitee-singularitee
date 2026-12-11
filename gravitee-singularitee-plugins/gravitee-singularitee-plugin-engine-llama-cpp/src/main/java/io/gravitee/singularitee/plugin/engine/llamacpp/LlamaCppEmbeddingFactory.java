@@ -25,6 +25,7 @@ import io.gravitee.singularitee.inference.api.embedding.EmbeddingTemplate;
 import io.gravitee.singularitee.inference.api.memory.MemoryCheckPolicy;
 import io.gravitee.singularitee.inference.llama.cpp.ModelConfig;
 import io.gravitee.singularitee.inference.llama.cpp.encoder.LlamaCppEmbeddingModel;
+import io.gravitee.singularitee.plugin.api.EngineLinkage;
 import io.gravitee.singularitee.plugin.api.EngineServices;
 import io.gravitee.singularitee.plugin.api.ModelEngineFactory;
 import io.reactivex.rxjava3.core.Single;
@@ -53,11 +54,13 @@ public final class LlamaCppEmbeddingFactory implements ModelEngineFactory<LlamaC
     EngineServices services
   ) {
     // Resolving the GGUF may download it: blocking, so off the caller's thread.
-    return Single.fromCallable(() ->
-      create(
-        request,
-        GgufModelResolver.locate(services, request.modelName(), request.config().path()),
-        services
+    return Single.fromCallable(
+      EngineLinkage.checked(() ->
+        create(
+          request,
+          GgufModelResolver.locate(services, request.modelName(), request.config().path()),
+          services
+        )
       )
     ).subscribeOn(Schedulers.io());
   }

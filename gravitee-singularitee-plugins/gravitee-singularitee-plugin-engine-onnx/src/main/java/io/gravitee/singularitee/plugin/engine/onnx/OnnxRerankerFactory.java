@@ -22,6 +22,7 @@ import io.gravitee.singularitee.inference.api.reranker.RerankScoring;
 import io.gravitee.singularitee.inference.onnx.bert.config.OnnxBertConfig;
 import io.gravitee.singularitee.inference.onnx.bert.reranker.OnnxBertRerankerModel;
 import io.gravitee.singularitee.inference.onnx.bert.resource.OnnxBertResource;
+import io.gravitee.singularitee.plugin.api.EngineLinkage;
 import io.gravitee.singularitee.plugin.api.EngineServices;
 import io.gravitee.singularitee.plugin.api.ModelEngineFactory;
 import io.reactivex.rxjava3.core.Single;
@@ -53,7 +54,7 @@ public final class OnnxRerankerFactory implements ModelEngineFactory<OnnxReranke
     return new OnnxModelResolver(services.downloader(), services.modelsDirectory())
       .resolveReranker(request)
       .observeOn(Schedulers.io())
-      .map(resolved -> create(resolved, services));
+      .map(EngineLinkage.checked(resolved -> create(resolved, services)));
   }
 
   /** Builds the engine from a request whose paths are local files. */

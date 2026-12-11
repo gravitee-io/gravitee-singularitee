@@ -28,7 +28,7 @@ import java.util.Map;
 /** The model codecs of every engine, as a server carrying them all would hand the loader. */
 final class TestEngines {
 
-  private static final EnginePlugins ENGINES = EnginePlugins.assemble(
+  private static final EnginePlugins ENGINES = EnginePlugins.of(
     List.of(
       new LlamaCppEnginePlugin(),
       new OnnxEnginePlugin(),

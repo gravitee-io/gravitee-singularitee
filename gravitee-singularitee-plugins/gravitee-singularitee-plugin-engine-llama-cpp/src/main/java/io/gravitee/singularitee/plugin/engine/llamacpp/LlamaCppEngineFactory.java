@@ -26,6 +26,7 @@ import io.gravitee.singularitee.engine.api.model.ModelLoadRequest;
 import io.gravitee.singularitee.inference.api.memory.MemoryCheckPolicy;
 import io.gravitee.singularitee.inference.api.template.ChatTemplateRenderer;
 import io.gravitee.singularitee.inference.llama.cpp.ModelConfig;
+import io.gravitee.singularitee.plugin.api.EngineLinkage;
 import io.gravitee.singularitee.plugin.api.EngineServices;
 import io.gravitee.singularitee.plugin.api.ModelEngineFactory;
 import io.reactivex.rxjava3.core.Single;
@@ -49,7 +50,9 @@ public final class LlamaCppEngineFactory implements ModelEngineFactory<LlamaCppC
     EngineServices services
   ) {
     // Resolving the GGUF may download it: blocking, so off the caller's thread.
-    return Single.fromCallable(() -> create(request, services)).subscribeOn(Schedulers.io());
+    return Single.fromCallable(EngineLinkage.checked(() -> create(request, services))).subscribeOn(
+      Schedulers.io()
+    );
   }
 
   private ModelEngine create(ModelLoadRequest<LlamaCppConfig> request, EngineServices services) {

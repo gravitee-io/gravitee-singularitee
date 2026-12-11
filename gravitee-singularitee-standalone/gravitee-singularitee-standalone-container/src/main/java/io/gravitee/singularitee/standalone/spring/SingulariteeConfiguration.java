@@ -49,7 +49,6 @@ import io.gravitee.singularitee.grpc.resolver.HuggingFaceModelDownloader;
 import io.gravitee.singularitee.http.translation.wire.HttpEventNames;
 import io.gravitee.singularitee.inference.math.api.GioMaths;
 import io.gravitee.singularitee.inference.math.vanilla.NativeMath;
-import io.gravitee.singularitee.plugin.api.EnginePlugin;
 import io.gravitee.singularitee.plugin.api.EnginePlugins;
 import io.gravitee.singularitee.plugin.api.EngineServices;
 import io.gravitee.singularitee.plugin.api.StepExecutorServices;
@@ -311,41 +310,6 @@ public class SingulariteeConfiguration {
 
   // --- Engines ---
 
-  /**
-   * An engine this distribution may carry.
-   *
-   * @param name        the engine's name, for the logs
-   * @param pluginClass its {@link EnginePlugin}, instantiated by name so that a flavour may
-   *                    leave the engine's module out
-   * @param probeClass  a class of its third-party library, which a per-engine flavour leaves
-   *                    out: the engine is registered only where it resolves
-   */
-  record BuiltInEngine(String name, String pluginClass, String probeClass) {}
-
-  /** The engines shipped in {@code lib/}, in registration order. */
-  static final List<BuiltInEngine> BUILT_IN_ENGINES = List.of(
-    new BuiltInEngine(
-      "llama.cpp",
-      "io.gravitee.singularitee.plugin.engine.llamacpp.LlamaCppEnginePlugin",
-      "io.gravitee.llama.cpp.LlamaModel"
-    ),
-    new BuiltInEngine(
-      "onnx",
-      "io.gravitee.singularitee.plugin.engine.onnx.OnnxEnginePlugin",
-      "ai.onnxruntime.OrtEnvironment"
-    ),
-    new BuiltInEngine(
-      "gliner",
-      "io.gravitee.singularitee.plugin.engine.gliner.GlinerEnginePlugin",
-      "io.gravitee.lab.gliner4j.runtime.BaseRuntime"
-    ),
-    new BuiltInEngine(
-      "vllm",
-      "io.gravitee.singularitee.plugin.engine.vllm.VllmEnginePlugin",
-      "io.gravitee.vllm.engine.VllmEngine"
-    )
-  );
-
   /** What the core hands every engine: its services for downloading and building models. */
   @Bean
   public EngineServices engineServices(
@@ -367,73 +331,42 @@ public class SingulariteeConfiguration {
   }
 
   /**
-   * The engines of this distribution and the model types they serve, limited to the engines
-   * whose library is on the classpath. Also applies the server-wide streaming buffer capacity
+   * Assembles the engine plugins the node's {@code PluginRegistry} discovered (gravitee plugins
+   * of type {@code engine} under {@code plugins.path}): one class loader per engine, shared by
+   * the engines a manifest links, the platform license applied to the manifest
+   * {@code feature} and the {@code engine.<id>.enabled} toggle. A distribution serves the
+   * model types of the engines installed in it, and a model of another engine fails its own
+   * load with "Unsupported model type". No native library is loaded here: an engine is
+   * initialised before its first model. Also applies the server-wide streaming buffer capacity
    * before any engine exists.
    */
   @Bean(destroyMethod = "shutdown")
-  public EnginePlugins enginePlugins(EngineServices engineServices, Configuration configuration) {
+  public EnginePlugins enginePlugins(
+    PluginRegistry pluginRegistry,
+    LicenseManager licenseManager,
+    Environment environment,
+    EngineServices engineServices,
+    Configuration configuration
+  ) {
     // Server-wide streaming policy (gravitee.yml: ai.streaming.buffer-capacity): the
     // per-sequence token buffer depth a slow client may fall behind before its stream
     // is cancelled. Set once here, before any engine is created or any request streams.
     StreamingConfig.setStreamBufferCapacity(getStreamBufferCapacity(configuration));
 
-    // The distribution ships in per-engine flavours (see the onnx / llama / vllm assembly
-    // profiles): the ONNX image carries no llamaj.cpp and no vLLM4j, and so on. A flavour
-    // simply advertises the engines it has, and a model of another engine fails its own
-    // load with "Unsupported model type" rather than the server failing at startup.
-    List<EnginePlugin> plugins = new ArrayList<>();
-    for (BuiltInEngine engine : BUILT_IN_ENGINES) {
-      instantiate(engine).ifPresent(plugins::add);
-    }
-    EnginePlugins engines = EnginePlugins.assemble(plugins);
-    engines.initialize(engineServices);
+    License license = licenseManager.getPlatformLicense();
+    EnginePlugins engines = EnginePlugins.assemble(
+      pluginRegistry.plugins(EnginePlugins.ENGINE_TYPE),
+      SingulariteeConfiguration.class.getClassLoader(),
+      license::isFeatureEnabled,
+      plugin ->
+        environment.getProperty(plugin.type() + "." + plugin.id() + ".enabled", Boolean.class, true)
+    );
+    engines.bind(engineServices);
     LOGGER.info(
       "Model types available in this distribution: {}",
       engines.types().stream().sorted().toList()
     );
     return engines;
-  }
-
-  /**
-   * The plugin of {@code engine}, empty when this distribution does not carry it.
-   *
-   * <p>The probe is a class of the third-party engine library rather than our own plugin,
-   * because it is the library JAR that a per-engine distribution leaves out.
-   */
-  static Optional<EnginePlugin> instantiate(BuiltInEngine engine) {
-    if (!isPresent(engine.probeClass())) {
-      LOGGER.debug(
-        "{} engine not registered: {} is not on the classpath",
-        engine.name(),
-        engine.probeClass()
-      );
-      return Optional.empty();
-    }
-    try {
-      Class<?> pluginClass = Class.forName(
-        engine.pluginClass(),
-        true,
-        SingulariteeConfiguration.class.getClassLoader()
-      );
-      return Optional.of((EnginePlugin) pluginClass.getDeclaredConstructor().newInstance());
-    } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-      // The library is present but the engine is unusable (its module is left out, or a
-      // class it links eagerly is missing). Degrade to "this engine is unavailable" rather
-      // than taking the whole server down with it.
-      LOGGER.warn("{} engine not registered: {}", engine.name(), e.toString());
-      return Optional.empty();
-    }
-  }
-
-  /** Whether {@code className} resolves without initialising it; never throws. */
-  static boolean isPresent(String className) {
-    try {
-      Class.forName(className, false, SingulariteeConfiguration.class.getClassLoader());
-      return true;
-    } catch (ClassNotFoundException | LinkageError e) {
-      return false;
-    }
   }
 
   // --- gRPC service implementations ---

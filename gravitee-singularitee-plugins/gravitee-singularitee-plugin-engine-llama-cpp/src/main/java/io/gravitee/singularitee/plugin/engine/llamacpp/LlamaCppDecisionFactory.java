@@ -25,6 +25,7 @@ import io.gravitee.singularitee.inference.decision.DecisionBackend;
 import io.gravitee.singularitee.inference.decision.DecisionRunner;
 import io.gravitee.singularitee.inference.llama.cpp.decision.DecisionModelConfig;
 import io.gravitee.singularitee.inference.llama.cpp.decision.LlamaCppDecisionBackend;
+import io.gravitee.singularitee.plugin.api.EngineLinkage;
 import io.gravitee.singularitee.plugin.api.EngineServices;
 import io.gravitee.singularitee.plugin.api.ModelEngineFactory;
 import io.gravitee.singularitee.protocol.ModelType;
@@ -49,15 +50,17 @@ public final class LlamaCppDecisionFactory implements ModelEngineFactory<LlamaCp
     EngineServices services
   ) {
     // The GGUF and its LoRA come from the same repository; resolving may download them.
-    return Single.fromCallable(() -> {
-      LlamaCppDecisionConfig cfg = request.config();
-      var resolver = new GgufModelResolver(services.downloader(), services.modelsDirectory());
-      Path model = resolver.resolve(request.modelName(), cfg.path());
-      Path lora = cfg.loraPath().isEmpty()
-        ? null
-        : resolver.resolve(request.modelName(), cfg.loraPath());
-      return create(request, model, lora, services);
-    }).subscribeOn(Schedulers.io());
+    return Single.fromCallable(
+      EngineLinkage.checked(() -> {
+        LlamaCppDecisionConfig cfg = request.config();
+        var resolver = new GgufModelResolver(services.downloader(), services.modelsDirectory());
+        Path model = resolver.resolve(request.modelName(), cfg.path());
+        Path lora = cfg.loraPath().isEmpty()
+          ? null
+          : resolver.resolve(request.modelName(), cfg.loraPath());
+        return create(request, model, lora, services);
+      })
+    ).subscribeOn(Schedulers.io());
   }
 
   /**

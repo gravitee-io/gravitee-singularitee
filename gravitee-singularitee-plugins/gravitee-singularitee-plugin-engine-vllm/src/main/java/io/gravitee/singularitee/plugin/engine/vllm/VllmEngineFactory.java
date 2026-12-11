@@ -23,6 +23,7 @@ import io.gravitee.singularitee.inference.api.memory.MemoryCheckPolicy;
 import io.gravitee.singularitee.inference.api.template.ChatTemplateRenderer;
 import io.gravitee.singularitee.inference.vllm.BatchEngine;
 import io.gravitee.singularitee.inference.vllm.VllmConfig;
+import io.gravitee.singularitee.plugin.api.EngineLinkage;
 import io.gravitee.singularitee.plugin.api.EngineServices;
 import io.gravitee.singularitee.plugin.api.ModelEngineFactory;
 import io.reactivex.rxjava3.core.Single;
@@ -141,8 +142,10 @@ public final class VllmEngineFactory
         )
       )
       .observeOn(VllmLoader.SCHEDULER)
-      .map(weights ->
-        bound.create(request, weights.model(), weights.lora(), services.chatTemplateRenderer())
+      .map(
+        EngineLinkage.checked(weights ->
+          bound.create(request, weights.model(), weights.lora(), services.chatTemplateRenderer())
+        )
       );
   }
 

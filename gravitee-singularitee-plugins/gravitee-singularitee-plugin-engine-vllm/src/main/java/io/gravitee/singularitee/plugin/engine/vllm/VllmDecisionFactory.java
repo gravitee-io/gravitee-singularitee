@@ -24,6 +24,7 @@ import io.gravitee.singularitee.inference.decision.DecisionRunner;
 import io.gravitee.singularitee.inference.vllm.decision.VllmDecisionModel;
 import io.gravitee.singularitee.inference.vllm.decision.VllmDecisionModelConfig;
 import io.gravitee.singularitee.inference.vllm.decision.VllmLabelBackend;
+import io.gravitee.singularitee.plugin.api.EngineLinkage;
 import io.gravitee.singularitee.plugin.api.EngineServices;
 import io.gravitee.singularitee.plugin.api.ModelEngineFactory;
 import io.gravitee.singularitee.protocol.ModelType;
@@ -66,15 +67,15 @@ public final class VllmDecisionFactory implements ModelEngineFactory<VllmDecisio
     VllmDecisionConfig cfg = request.config();
     if (!cfg.custom()) {
       // The vLLM Semantic Router models resolve and verify their own pinned files.
-      return Single.fromCallable(() -> runtime(request, cfg, services)).subscribeOn(
-        VllmLoader.SCHEDULER
-      );
+      return Single.fromCallable(
+        EngineLinkage.checked(() -> runtime(request, cfg, services))
+      ).subscribeOn(VllmLoader.SCHEDULER);
     }
     // A custom model's weights are downloaded like a vllm model's.
     return VllmModelResolver.of(services)
       .resolve(request.modelName(), request.downloadExclude())
       .observeOn(VllmLoader.SCHEDULER)
-      .map(resolved -> create(request, resolved, services));
+      .map(EngineLinkage.checked(resolved -> create(request, resolved, services)));
   }
 
   /**

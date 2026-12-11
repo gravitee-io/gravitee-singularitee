@@ -183,15 +183,16 @@ Presentation only: the model and the wire see these names, while internal identi
 | --- | --- | --- | --- |
 | `http.events.progress-type` | `gravitee.progress` | `GRAVITEE_HTTP_EVENTS_PROGRESSTYPE` | The `type` string of progress events on the Responses API, including the elicitation payload they carry. |
 
-### `plugins.*` and `license.*` (step plugins)
+### `plugins.*` and `license.*` (step and engine plugins)
 
 | Key | Default | Env var | Purpose |
 | --- | --- | --- | --- |
-| `plugins.path` | `${gravitee.home}/plugins` | `GRAVITEE_PLUGINS_PATH` | Directory whose plugin zips are loaded as gravitee step plugins by the node's plugin registry (parent-first classloading). The thirteen core steps must be present or startup fails. |
+| `plugins.path` | `${gravitee.home}/plugins` | `GRAVITEE_PLUGINS_PATH` | Directory whose plugin zips are loaded as gravitee plugins by the node's plugin registry (parent-first classloading): the steps and the engines. The thirteen core steps must be present or startup fails; an engine that is absent serves no model type. |
 | `plugins.workDir` | `<plugins.path>/.work` | `GRAVITEE_PLUGINS_WORKDIR` | Where plugin zips are extracted. |
 | `step.<id>.enabled` | `true` | `GRAVITEE_STEP_<ID>_ENABLED` | Switch off a step plugin by its manifest id (for example `step.route.enabled: false`). |
 | `step-decorator.<id>.enabled` | `true` | `-D` or `gravitee.yml` key | The same switch for a step decorator plugin, by its manifest id. The key is `<plugin type>.<id>.enabled`. |
-| `license.key` | `${gravitee.home}/license/license.key` | `GRAVITEE_LICENSE_KEY` | Platform license file. Absent means the OSS license: every core step registers. A step whose `plugin.properties` declares a `feature=` must have that feature listed in the license's `features` to register; a workspace declaring such a step without the feature fails to load with the feature named. |
+| `engine.<id>.enabled` | `true` | `GRAVITEE_ENGINE_<ID>_ENABLED` | Switch off an engine plugin by its manifest id (`llama-cpp`, `onnx`, `gliner`, `vllm`): its model types become unsupported. Switching off an engine another one requires (`onnx` for `gliner`) fails startup. An id keeps its hyphen in the variable name (`GRAVITEE_ENGINE_LLAMA-CPP_ENABLED`), which a shell `export` rejects: pass it through `env`, a container environment, `-D` or `gravitee.yml`. |
+| `license.key` | `${gravitee.home}/license/license.key` | `GRAVITEE_LICENSE_KEY` | Platform license file. Absent means the OSS license: every core step registers. A step whose `plugin.properties` declares a `feature=` must have that feature listed in the license's `features` to register; a workspace declaring such a step without the feature fails to load with the feature named. An engine plugin declaring a `feature=` keeps its model types parseable and fails their load with the feature named. |
 
 ### `ai.vllm.*`
 

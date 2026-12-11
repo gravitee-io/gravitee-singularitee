@@ -15,7 +15,10 @@
  */
 package io.gravitee.singularitee.plugin.engine.gliner;
 
+import io.gravitee.lab.gliner4j.arch.Architecture;
+import io.gravitee.lab.gliner4j.arch.ModelArchitectures;
 import io.gravitee.singularitee.plugin.api.EnginePlugin;
+import io.gravitee.singularitee.plugin.api.EngineServices;
 import io.gravitee.singularitee.plugin.api.ModelTypeProvider;
 import java.util.List;
 
@@ -27,6 +30,16 @@ import java.util.List;
  * @author GraviteeSource Team
  */
 public final class GlinerEnginePlugin implements EnginePlugin {
+
+  /**
+   * Resolves the architecture registry here, while the thread context class loader is this
+   * plugin's: the registry discovers the llama.cpp architectures through the context class
+   * loader, once for the process, and models load on threads whose context is the platform's.
+   */
+  @Override
+  public void initialize(EngineServices services) {
+    ModelArchitectures.forId(Architecture.GLINER2);
+  }
 
   @Override
   public List<ModelTypeProvider<?>> modelTypes() {

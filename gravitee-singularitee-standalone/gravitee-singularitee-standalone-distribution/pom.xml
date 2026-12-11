@@ -30,7 +30,7 @@
     <packaging>pom</packaging>
 
     <name>Gravitee.io - Singularitee - Standalone - Distribution</name>
-    <description>Assembles the distribution folder layout: bin/, config/, lib/, lib/ext/, examples/</description>
+    <description>Assembles the distribution folder layout: bin/, config/, lib/, lib/ext/, plugins/</description>
 
     <dependencies>
         <!-- Bootstrap (goes into lib/) -->
@@ -124,6 +124,57 @@
             <version>${project.version}</version>
             <type>zip</type>
         </dependency>
+        <!-- Engine plugin zips (gravitee plugins), placed under plugins/ by the assembly of the
+             flavour. Each carries its binding, so what it depends on is excluded here: nothing
+             of an engine lands in lib/. -->
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-plugin-engine-llama-cpp</artifactId>
+            <version>${project.version}</version>
+            <type>zip</type>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-plugin-engine-onnx</artifactId>
+            <version>${project.version}</version>
+            <type>zip</type>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-plugin-engine-gliner</artifactId>
+            <version>${project.version}</version>
+            <type>zip</type>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-plugin-engine-vllm</artifactId>
+            <version>${project.version}</version>
+            <type>zip</type>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
 
         <!-- Standalone cache + cluster plugins (no external services needed) -->
         <dependency>
@@ -156,9 +207,10 @@
     </dependencies>
 
     <!--
-        Distribution flavour. The default carries every engine, which is what
-        local development and ./run-server.sh expect. CI overrides it per image
-        so each one ships only the engine it runs; see the dist-* profiles.
+        Distribution flavour: the engine plugin zips under plugins/. The default
+        carries every engine, which is what local development and ./run-server.sh
+        expect. CI overrides it per image so each one ships only the engine it
+        runs; see the dist-* profiles. lib/ is the same in every flavour.
     -->
     <properties>
         <distribution.descriptor>src/main/assembly/distribution.xml</distribution.descriptor>
