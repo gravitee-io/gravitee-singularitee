@@ -29,19 +29,6 @@ import io.gravitee.node.plugin.cluster.standalone.StandaloneClusterManager;
 import io.gravitee.plugin.core.api.Plugin;
 import io.gravitee.plugin.core.api.PluginClassLoaderFactory;
 import io.gravitee.plugin.core.api.PluginRegistry;
-import io.gravitee.singularitee.adapter.ModelEngineFactory;
-import io.gravitee.singularitee.adapter.classifier.OnnxClassifierFactory;
-import io.gravitee.singularitee.adapter.decision.LlamaCppDecisionFactory;
-import io.gravitee.singularitee.adapter.decision.VllmDecisionFactory;
-import io.gravitee.singularitee.adapter.embedding.LlamaCppEmbeddingFactory;
-import io.gravitee.singularitee.adapter.embedding.OnnxEmbeddingFactory;
-import io.gravitee.singularitee.adapter.gliner.GlinerClassifierFactory;
-import io.gravitee.singularitee.adapter.gliner.GlinerDecisionFactory;
-import io.gravitee.singularitee.adapter.gliner.GlinerNerFactory;
-import io.gravitee.singularitee.adapter.reranker.LlamaCppRerankerFactory;
-import io.gravitee.singularitee.adapter.reranker.OnnxRerankerFactory;
-import io.gravitee.singularitee.adapter.textgen.LlamaCppEngineFactory;
-import io.gravitee.singularitee.adapter.textgen.VllmEngineFactory;
 import io.gravitee.singularitee.engine.api.StreamingConfig;
 import io.gravitee.singularitee.engine.api.metrics.InferenceMetrics;
 import io.gravitee.singularitee.engine.api.pipeline.TodoSessionStore;
@@ -58,17 +45,14 @@ import io.gravitee.singularitee.engine.pipeline.executor.StepDispatcher;
 import io.gravitee.singularitee.engine.pipeline.executor.StepExecutorFactory;
 import io.gravitee.singularitee.engine.template.DelegatingChatTemplateRenderer;
 import io.gravitee.singularitee.engine.template.JinjaTemplateRenderer;
-import io.gravitee.singularitee.grpc.resolver.GgufModelResolver;
-import io.gravitee.singularitee.grpc.resolver.GlinerModelResolver;
 import io.gravitee.singularitee.grpc.resolver.HuggingFaceModelDownloader;
-import io.gravitee.singularitee.grpc.resolver.OnnxModelResolver;
-import io.gravitee.singularitee.grpc.resolver.VllmModelResolver;
 import io.gravitee.singularitee.http.translation.wire.HttpEventNames;
 import io.gravitee.singularitee.inference.math.api.GioMaths;
 import io.gravitee.singularitee.inference.math.vanilla.NativeMath;
+import io.gravitee.singularitee.plugin.api.EnginePlugins;
+import io.gravitee.singularitee.plugin.api.EngineServices;
 import io.gravitee.singularitee.plugin.api.StepExecutorServices;
 import io.gravitee.singularitee.plugin.api.StepPlugins;
-import io.gravitee.singularitee.protocol.ModelType;
 import io.gravitee.singularitee.service.GraviteeDecisionServiceImpl;
 import io.gravitee.singularitee.service.GraviteeInferenceServiceImpl;
 import io.gravitee.singularitee.service.GraviteeModelServiceImpl;
@@ -81,13 +65,10 @@ import io.gravitee.singularitee.standalone.vertx.WorkspaceLoaderComponent;
 import io.vertx.rxjava3.core.Vertx;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
@@ -216,10 +197,10 @@ public class SingulariteeConfiguration {
     return NativeMath.INSTANCE;
   }
 
-  // --- Model resolvers (HuggingFace download) ---
+  // --- Model download (HuggingFace) ---
 
   /**
-   * One downloader shared by every resolver: one HTTP connection pool instead of four,
+   * One downloader shared by every engine: one HTTP connection pool instead of one each,
    * closed by Spring on shutdown (inferred {@code close()} destroy method).
    */
   @Bean
@@ -231,49 +212,6 @@ public class SingulariteeConfiguration {
       vertx,
       getHfToken(configuration),
       getDownloadOptions(configuration)
-    );
-  }
-
-  /** Resolves GGUF files for llama.cpp models into the models directory. */
-  @Bean
-  public GgufModelResolver ggufModelResolver(
-    HuggingFaceModelDownloader downloader,
-    Configuration configuration
-  ) {
-    return new GgufModelResolver(downloader, getModelsDir(configuration));
-  }
-
-  /** Resolves ONNX model folders (model + tokenizer) into the models directory. */
-  @Bean
-  public OnnxModelResolver onnxModelResolver(
-    HuggingFaceModelDownloader downloader,
-    Configuration configuration
-  ) {
-    return new OnnxModelResolver(downloader, getModelsDir(configuration));
-  }
-
-  /** Resolves GLiNER checkpoints into the models directory. */
-  @Bean
-  public GlinerModelResolver glinerModelResolver(
-    HuggingFaceModelDownloader downloader,
-    Configuration configuration
-  ) {
-    return new GlinerModelResolver(downloader, getModelsDir(configuration));
-  }
-
-  /**
-   * Downloads vLLM models in Java, so every backend shares one cache and one
-   * download path instead of vLLM fetching its own copy through CPython.
-   */
-  @Bean
-  public VllmModelResolver vllmModelResolver(
-    HuggingFaceModelDownloader downloader,
-    Configuration configuration
-  ) {
-    return new VllmModelResolver(
-      downloader,
-      getModelsDir(configuration),
-      configuration.getProperty(VllmModelResolver.ALLOW_PICKLE_KEY, Boolean.class, false)
     );
   }
 
@@ -370,189 +308,76 @@ public class SingulariteeConfiguration {
     }
   }
 
-  /**
-   * Reads the deployment-wide vLLM GPU topology.
-   *
-   * <p>Resolving this belongs to the server, not to the inference library: it
-   * is a property of where the process runs, not of any one model. gravitee-node
-   * already layers gravitee.yml under {@code GRAVITEE_*} environment variables,
-   * so a container can set {@code GRAVITEE_AI_VLLM_TENSORPARALLELSIZE=4}
-   * without any workspace change, and a model that needs a different topology
-   * still overrides it in its own YAML.
-   */
-  private static VllmEngineFactory.DistributedDefaults getVllmDistributedDefaults(
-    Configuration configuration
-  ) {
-    String backend = configuration.getProperty("ai.vllm.distributed-executor-backend", "");
-    return new VllmEngineFactory.DistributedDefaults(
-      getPositiveInt(configuration, "ai.vllm.tensor-parallel-size"),
-      getPositiveInt(configuration, "ai.vllm.pipeline-parallel-size"),
-      backend.isBlank() ? null : backend.trim()
-    );
-  }
+  // --- Engines ---
 
-  /** Reads a positive int property, or 0 when unset or unparseable. */
-  private static int getPositiveInt(Configuration configuration, String key) {
-    String value = configuration.getProperty(key, "");
-    if (value.isBlank()) {
-      return 0;
-    }
-    try {
-      int parsed = Integer.parseInt(value.trim());
-      return parsed > 0 ? parsed : 0;
-    } catch (NumberFormatException e) {
-      LOGGER.warn("Ignoring non-numeric {}: '{}'", key, value);
-      return 0;
-    }
-  }
-
-  // --- Engine factories ---
-
-  /** Third-party classes probed to decide which engines this distribution ships. */
-  static final String LLAMA_CPP_PROBE = "io.gravitee.llama.cpp.LlamaModel";
-
-  static final String VLLM_PROBE = "io.gravitee.vllm.engine.VllmEngine";
-  static final String VLLM_DECISION_PROBE = "io.gravitee.vllm.decision.VllmDecider";
-  static final String ONNX_PROBE = "ai.onnxruntime.OrtEnvironment";
-  static final String GLINER_PROBE = "io.gravitee.lab.gliner4j.runtime.BaseRuntime";
-  static final String GLINER_DECISION_PROBE = "io.gravitee.lab.gliner4j.GLiNER4jDecider";
-
-  /**
-   * Engine factories keyed by model type, limited to the engines whose library is on the
-   * classpath. Also applies the server-wide streaming buffer capacity before any engine exists.
-   */
+  /** What the core hands every engine: its services for downloading and building models. */
   @Bean
-  public Map<ModelType, ModelEngineFactory> engineFactories(
+  public EngineServices engineServices(
     Vertx vertx,
+    HuggingFaceModelDownloader downloader,
     GioMaths gioMaths,
     Configuration configuration,
     TemplateRenderer templateRenderer
+  ) {
+    return new EngineServices(
+      vertx,
+      downloader,
+      getModelsDir(configuration),
+      getHfToken(configuration),
+      new DelegatingChatTemplateRenderer(templateRenderer),
+      gioMaths,
+      configuration
+    );
+  }
+
+  /**
+   * Assembles the engine plugins the node's {@code PluginRegistry} discovered (gravitee plugins
+   * of type {@code engine} under {@code plugins.path}): one class loader per engine, shared by
+   * the engines a manifest links, the platform license applied to the manifest
+   * {@code feature} and the {@code engine.<id>.enabled} toggle. A distribution serves the
+   * model types of the engines installed in it, and a model of another engine fails its own
+   * load with "Unsupported model type". No native library is loaded here: an engine is
+   * initialised before its first model. Also applies the server-wide streaming buffer capacity
+   * before any engine exists.
+   */
+  @Bean(destroyMethod = "shutdown")
+  public EnginePlugins enginePlugins(
+    PluginRegistry pluginRegistry,
+    LicenseManager licenseManager,
+    Environment environment,
+    EngineServices engineServices,
+    Configuration configuration
   ) {
     // Server-wide streaming policy (gravitee.yml: ai.streaming.buffer-capacity): the
     // per-sequence token buffer depth a slow client may fall behind before its stream
     // is cancelled. Set once here, before any engine is created or any request streams.
     StreamingConfig.setStreamBufferCapacity(getStreamBufferCapacity(configuration));
 
-    // Registration is conditional on the backing library actually being on the
-    // classpath. The distribution ships in per-engine flavours (see the onnx /
-    // llama / vllm assembly profiles): the ONNX image carries no llamaj.cpp and
-    // no vLLM4j, and so on. Instantiating every factory unconditionally would
-    // fail those images at startup with NoClassDefFoundError, long before anyone
-    // asks for a model. A flavour simply advertises the engines it has.
-    Map<ModelType, ModelEngineFactory> factories = new EnumMap<>(ModelType.class);
-
-    registerIfPresent(factories, ModelType.MODEL_TYPE_LLAMA_CPP, LLAMA_CPP_PROBE, () ->
-      new LlamaCppEngineFactory()
+    License license = licenseManager.getPlatformLicense();
+    EnginePlugins engines = EnginePlugins.assemble(
+      pluginRegistry.plugins(EnginePlugins.ENGINE_TYPE),
+      SingulariteeConfiguration.class.getClassLoader(),
+      license::isFeatureEnabled,
+      plugin ->
+        environment.getProperty(plugin.type() + "." + plugin.id() + ".enabled", Boolean.class, true)
     );
-    registerIfPresent(factories, ModelType.MODEL_TYPE_LLAMA_CPP_EMBEDDING, LLAMA_CPP_PROBE, () ->
-      new LlamaCppEmbeddingFactory(gioMaths, vertx)
-    );
-    registerIfPresent(factories, ModelType.MODEL_TYPE_LLAMA_CPP_RERANKER, LLAMA_CPP_PROBE, () ->
-      new LlamaCppRerankerFactory(gioMaths, vertx)
-    );
-    registerIfPresent(factories, ModelType.MODEL_TYPE_LLAMA_CPP_DECISION, LLAMA_CPP_PROBE, () ->
-      new LlamaCppDecisionFactory(new DelegatingChatTemplateRenderer(templateRenderer), vertx)
-    );
-
-    var vllmDefaults = getVllmDistributedDefaults(configuration);
-    registerIfPresent(factories, ModelType.MODEL_TYPE_VLLM, VLLM_PROBE, () ->
-      new VllmEngineFactory(vllmDefaults)
-    );
-    registerIfPresent(factories, ModelType.MODEL_TYPE_VLLM_DECISION, VLLM_DECISION_PROBE, () ->
-      new VllmDecisionFactory(
-        getModelsDir(configuration),
-        getHfToken(configuration),
-        new DelegatingChatTemplateRenderer(templateRenderer),
-        new VllmEngineFactory(vllmDefaults),
-        vertx
-      )
-    );
-
-    registerIfPresent(factories, ModelType.MODEL_TYPE_ONNX_CLASSIFIER, ONNX_PROBE, () ->
-      new OnnxClassifierFactory(gioMaths, vertx)
-    );
-    registerIfPresent(factories, ModelType.MODEL_TYPE_ONNX_EMBEDDING, ONNX_PROBE, () ->
-      new OnnxEmbeddingFactory(gioMaths, vertx)
-    );
-    registerIfPresent(factories, ModelType.MODEL_TYPE_ONNX_RERANKER, ONNX_PROBE, () ->
-      new OnnxRerankerFactory(gioMaths, vertx)
-    );
-    registerIfPresent(factories, ModelType.MODEL_TYPE_GLINER_CLASSIFIER, GLINER_PROBE, () ->
-      new GlinerClassifierFactory(vertx)
-    );
-    registerIfPresent(factories, ModelType.MODEL_TYPE_GLINER_NER, GLINER_PROBE, () ->
-      new GlinerNerFactory(vertx)
-    );
-    registerIfPresent(factories, ModelType.MODEL_TYPE_GLINER_DECISION, GLINER_DECISION_PROBE, () ->
-      new GlinerDecisionFactory(vertx)
-    );
-
+    engines.bind(engineServices);
     LOGGER.info(
-      "Engine factories available in this distribution: {}",
-      factories.keySet().stream().map(Enum::name).sorted().collect(Collectors.joining(", "))
+      "Model types available in this distribution: {}",
+      engines.types().stream().sorted().toList()
     );
-    return Map.copyOf(factories);
-  }
-
-  /**
-   * Registers {@code factory} only when {@code probeClass} resolves.
-   *
-   * <p>The probe is a class from the third-party engine library rather than
-   * from our own adapter, because it is the library JAR that a per-engine
-   * distribution leaves out.
-   */
-  private static void registerIfPresent(
-    Map<ModelType, ModelEngineFactory> factories,
-    ModelType type,
-    String probeClass,
-    Supplier<ModelEngineFactory> factory
-  ) {
-    if (!isPresent(probeClass)) {
-      LOGGER.debug("{} not registered: {} is not on the classpath", type, probeClass);
-      return;
-    }
-    try {
-      factories.put(type, factory.get());
-    } catch (RuntimeException | LinkageError e) {
-      // The JAR is present but unusable (e.g. a native library the engine loads
-      // eagerly is missing). Degrade to "this engine is unavailable" rather than
-      // taking the whole server down with it.
-      LOGGER.warn("{} not registered: factory could not be created: {}", type, e.toString());
-    }
-  }
-
-  /** Whether {@code className} resolves without initialising it; never throws. */
-  static boolean isPresent(String className) {
-    try {
-      Class.forName(className, false, SingulariteeConfiguration.class.getClassLoader());
-      return true;
-    } catch (ClassNotFoundException | LinkageError e) {
-      return false;
-    }
+    return engines;
   }
 
   // --- gRPC service implementations ---
 
-  /** Model management service: load, register, list and unload models. */
+  /** Model management service: load, register and list models. */
   @Bean
   public GraviteeModelServiceImpl modelService(
-    Vertx vertx,
     ModelRegistry modelRegistry,
-    Map<ModelType, ModelEngineFactory> engineFactories,
-    GgufModelResolver ggufResolver,
-    OnnxModelResolver onnxResolver,
-    GlinerModelResolver glinerResolver,
-    VllmModelResolver vllmResolver
+    EnginePlugins enginePlugins
   ) {
-    return new GraviteeModelServiceImpl(
-      vertx.getDelegate(),
-      modelRegistry,
-      engineFactories,
-      ggufResolver,
-      onnxResolver,
-      glinerResolver,
-      vllmResolver
-    );
+    return new GraviteeModelServiceImpl(modelRegistry, enginePlugins);
   }
 
   /** Pipeline management service over {@link PipelineRegistry}. */
@@ -772,7 +597,8 @@ public class SingulariteeConfiguration {
     PipelineExecutor pipelineExecutor,
     PipelineRegistry pipelineRegistry,
     io.gravitee.singularitee.standalone.vertx.ReadinessState readinessState,
-    StepPlugins stepPlugins
+    StepPlugins stepPlugins,
+    EnginePlugins enginePlugins
   ) {
     return new WorkspaceLoaderComponent(
       configuration,
@@ -781,7 +607,8 @@ public class SingulariteeConfiguration {
       pipelineExecutor,
       pipelineRegistry,
       readinessState,
-      stepPlugins
+      stepPlugins,
+      enginePlugins
     );
   }
 

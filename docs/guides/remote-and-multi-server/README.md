@@ -29,7 +29,7 @@ load their own native libraries) and composes across processes from a client wor
 | `RemotePipelineCallback` | `engine-remote` | Runs a `sub_pipeline` step on a remote endpoint via `InferPipeline`. |
 | `ClientPipelineExecutor` | `engine-remote` | Builds an executor from a workspace; `Result(executor, clients, pipelineIds, modelRegistry)` is `AutoCloseable`. |
 | `ClientLocalModelRegistrar` | `engine-remote` | Registers `regex`, `llm_token_classifier` and `composite_classifier`, which run in-process anywhere. |
-| `WorkspaceDefinition.RemoteEndpoint`, `ModelType.isRemote()` | `workspace` | The `remote:` block and the five remote constants. |
+| `WorkspaceDefinition.RemoteEndpoint`, `CoreModelType.isRemote()` | `workspace` | The `remote:` block and the five remote constants. |
 | `GrpcClientSslConfig` | `standalone` | `grpc.client.ssl.*`: outbound trust and client certificate. |
 
 ## Usage

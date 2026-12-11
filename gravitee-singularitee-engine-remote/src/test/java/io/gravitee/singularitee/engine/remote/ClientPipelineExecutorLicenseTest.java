@@ -90,7 +90,8 @@ class ClientPipelineExecutorLicenseTest {
       List.of(pipeline),
       List.of(),
       List.of(),
-      Map.of()
+      Map.of(),
+      List.of()
     );
 
     assertThatThrownBy(() -> ClientPipelineExecutor.create(ws, null, registry))

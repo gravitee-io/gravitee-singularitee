@@ -6,7 +6,7 @@
 
 Every Singularitee process exposes the same API: the gRPC services and, when enabled, the
 OpenAI-compatible HTTP endpoints. What differs between two processes is the backend
-underneath: which engine jars the distribution carries, which native dependencies the host
+underneath: which engine plugins the distribution carries, which native dependencies the host
 or the image provides, and therefore which model types a workspace may declare.
 
 ```mermaid
@@ -60,7 +60,7 @@ flowchart LR
 A setup is three choices, in this order:
 
 1. The backend, from the model types the workspace needs (table below).
-2. The distribution flavour: a Maven profile that selects which engine jars land in `lib/`.
+2. The distribution flavour: a Maven profile that selects which engine plugin zips land in `plugins/`.
 3. Where it runs: on a host through `run-server.sh`, or in the image built from the matching Dockerfile.
 
 | Backend | Model types | Distribution profile | Host dependencies | Dockerfile |
@@ -73,7 +73,7 @@ A setup is three choices, in this order:
 
 ## Key types
 
-- `SingulariteeConfiguration`: registers an engine factory only when its probe class is on the classpath, which is what makes a flavour refuse another engine's model type with `Unsupported model type` instead of a `NoClassDefFoundError`.
+- `EnginePlugins`: assembles the engine plugins found under `plugins/` (`gravitee-singularitee-plugin-engine-<name>-<version>.zip`, each carrying its inference library), which is what makes a flavour refuse another engine's model type with `Unsupported model type` instead of a `NoClassDefFoundError`. The `gliner` plugin requires the `onnx` one and runs ggml bundles when `llama-cpp` is installed.
 - `src/main/assembly/distribution*.xml` (in the distribution module): one assembly descriptor per flavour, selected by the `dist-*` profiles.
 - `install.sh`: downloads the pinned llama.cpp native libraries into `~/.llama.cpp` and verifies their SHA-256.
 - `run-server.sh`: host launcher. Puts the llama.cpp natives on the library path and wires the vLLM virtualenv when the workspace needs one.
@@ -197,8 +197,9 @@ An empty list on a server that looks healthy is a failed model load: search the 
 
 | Choice | Values | Effect |
 | --- | --- | --- |
-| Engine profile | none, `dist-onnx`, `dist-llama`, `dist-llama-onnx`, `dist-vllm` | Which engine jars the distribution carries. None carries all of them. |
-| `-Pcuda` | on or off | Swaps the ONNX Runtime jar for `onnxruntime_gpu`. Applies to the whole reactor: assemble with a full `mvn clean install`, never a partial `-pl` rebuild. |
+| Engine profile | none, `dist-onnx`, `dist-llama`, `dist-llama-onnx`, `dist-vllm` | Which engine plugin zips the distribution carries under `plugins/`. None carries all of them. |
+| `engine.<id>.enabled` | `true` or `false` | Switches off an installed engine (`llama-cpp`, `onnx`, `gliner`, `vllm`) without removing its zip. See [Configuration](../../reference/configuration.md). |
+| `-Pcuda` | on or off | Swaps the ONNX Runtime jar inside the `onnx` engine plugin for `onnxruntime_gpu`. Applies to the whole reactor: assemble with a full `mvn clean install`, never a partial `-pl` rebuild. |
 | `LLAMA_CPP_LIB_PATH` | directory | Where llamaj.cpp loads the llama.cpp libraries from. Unset, it falls back to `~/.llama.cpp`. |
 | `-Dvllm4j.venv` (`VLLM4J_VENV` in the image) | directory | The virtualenv vLLM4j boots CPython from. |
 
@@ -207,7 +208,7 @@ Build arguments and runtime variables of the images are listed in
 
 ## Notes
 
-- A workspace naming a type its flavour does not carry is refused at load with `Unsupported model type: <MODEL_TYPE_X>`. The server still starts; set `GRAVITEE_AI_WORKSPACE_STRICT=true` to fail startup instead.
+- A workspace naming a type its flavour does not carry is refused at load with `Unsupported model type: <type>`. The server still starts; set `GRAVITEE_AI_WORKSPACE_STRICT=true` to fail startup instead.
 - `target/distribution` holds one flavour at a time. After a `-Pdist-onnx` or `-Pcuda` build, rebuild without profiles before going back to local development, or `run-server.sh` launches the narrowed distribution.
 - The llama.cpp bindings are per platform, and so is the distribution that carries them. `Class not found for runtime linux_x86_64: io.gravitee.llama.cpp.linux.x86_64.llama_h` at model load means the `llamaj.cpp` jar in `lib/` has no bindings for the platform the image runs on (a jar built locally on macOS carries only `macosx.aarch64`). Assemble the distribution with a jar that carries the Linux bindings.
 - llama.cpp and llamaj.cpp are pinned together (`v1.0.0`, nightly `b12359`, with `2.12.0`); so are the vLLM image and `scripts/setup-venv.sh` (`0.31.0`). See the notes in [Deployment](./README.md#notes).

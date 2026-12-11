@@ -17,6 +17,10 @@ package io.gravitee.singularitee.workspace;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import io.gravitee.singularitee.engine.api.model.MemoryCheckPolicyType;
+import io.gravitee.singularitee.engine.api.model.ModelCodecContext;
+import io.gravitee.singularitee.engine.api.model.ModelConfigCodec;
+import io.gravitee.singularitee.engine.api.model.ModelLoadRequest;
 import io.gravitee.singularitee.engine.api.pipeline.model.BranchingConfig;
 import io.gravitee.singularitee.engine.api.pipeline.model.MonitorGateConfig;
 import io.gravitee.singularitee.engine.api.pipeline.model.PipelineModel;
@@ -26,7 +30,6 @@ import io.gravitee.singularitee.engine.api.pipeline.model.StepModel;
 import io.gravitee.singularitee.engine.api.pipeline.model.StepTypes;
 import io.gravitee.singularitee.protocol.*;
 import io.gravitee.singularitee.workspace.WorkspaceDefinition.*;
-import io.gravitee.singularitee.workspace.config.LlamaCppDecisionConfig;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -34,7 +37,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.TreeSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -74,12 +79,15 @@ public final class YamlWorkspaceLoader {
    * Parses the workspace YAML at the given path. {@code codecs} maps each step type string
    * to the codec that parses that step's {@code config:} block: the codecs of the step
    * plugins the caller's plugin registry assembled (the server's node registry, the
-   * client's own, or a test suite's).
+   * client's own, or a test suite's). {@code modelCodecs} maps each engine model type to the
+   * codec that parses its engine blocks: the codecs of the engines this process carries,
+   * empty for a client, which serves core model types only.
    */
   public static WorkspaceRequests load(
     Path path,
     Path templatesPath,
-    Map<String, StepConfigCodec<?>> codecs
+    Map<String, StepConfigCodec<?>> codecs,
+    Map<String, ModelConfigCodec<?>> modelCodecs
   ) throws IOException {
     LOGGER.info("Loading workspace: {}", path.toAbsolutePath());
     WorkspaceDefinition def = YAML_MAPPER.readValue(path.toFile(), WorkspaceDefinition.class);
@@ -91,19 +99,20 @@ public final class YamlWorkspaceLoader {
     // Override workspace root with merged version
     def = new WorkspaceDefinition(mergedRoot);
 
-    return buildRequests(def, workspaceDir, templatesPath, path.toString(), codecs);
+    return buildRequests(def, workspaceDir, templatesPath, path.toString(), codecs, modelCodecs);
   }
 
-  /** Inline-string variant of {@link #load(Path, Path, Map)}. */
+  /** Inline-string variant of {@link #load(Path, Path, Map, Map)}. */
   public static WorkspaceRequests loadFromString(
     String yaml,
     Path basePath,
     Path templatesPath,
-    Map<String, StepConfigCodec<?>> codecs
+    Map<String, StepConfigCodec<?>> codecs,
+    Map<String, ModelConfigCodec<?>> modelCodecs
   ) throws IOException {
     LOGGER.info("Loading workspace from inline YAML string");
     WorkspaceDefinition def = YAML_MAPPER.readValue(yaml, WorkspaceDefinition.class);
-    return buildRequests(def, basePath, templatesPath, "<inline>", codecs);
+    return buildRequests(def, basePath, templatesPath, "<inline>", codecs, modelCodecs);
   }
 
   private static WorkspaceRequests buildRequests(
@@ -111,7 +120,8 @@ public final class YamlWorkspaceLoader {
     Path basePath,
     Path templatesPath,
     String source,
-    Map<String, StepConfigCodec<?>> codecs
+    Map<String, StepConfigCodec<?>> codecs,
+    Map<String, ModelConfigCodec<?>> modelCodecs
   ) {
     if (def.workspace() == null) {
       throw new IllegalArgumentException(
@@ -134,7 +144,7 @@ public final class YamlWorkspaceLoader {
     // once, before models and pipelines are parsed, so template references resolve correctly.
     Map<String, String> templateRegistry = buildTemplateRegistry(root, basePath, templatesBasePath);
 
-    var modelSplit = parseModels(root, templateRegistry);
+    var modelSplit = parseModels(root, new ModelCodecContext(templateRegistry), modelCodecs);
 
     // Named workspace sections travel to the codecs as raw maps: a codec is plugin code and
     // knows nothing of this module's records. Building the typed registries first keeps
@@ -153,10 +163,11 @@ public final class YamlWorkspaceLoader {
     var remotes = parseRemotes(root);
 
     LOGGER.info(
-      "Workspace loaded: {} local model(s), {} remote model(s), {} client-local model(s), {} pipeline(s), {} remote endpoint(s)",
+      "Workspace loaded: {} local model(s), {} remote model(s), {} client-local model(s), {} unsupported model(s), {} pipeline(s), {} remote endpoint(s)",
       modelSplit.local().size(),
       modelSplit.remote().size(),
       modelSplit.clientLocal().size(),
+      modelSplit.unsupported().size(),
       pipelines.size(),
       remotes.size()
     );
@@ -166,7 +177,8 @@ public final class YamlWorkspaceLoader {
       pipelines,
       modelSplit.remote(),
       modelSplit.clientLocal(),
-      remotes
+      remotes,
+      modelSplit.unsupported()
     );
   }
 
@@ -174,20 +186,35 @@ public final class YamlWorkspaceLoader {
    * Parsed workspace result.
    *
    * @param name               workspace name (for logging)
-   * @param models             local GPU-bound model load requests, in declaration order
+   * @param models             load requests of the engine-backed models, in declaration order
    * @param pipelines          pipeline definitions (proto), in declaration order
    * @param remoteModels       remote model definitions (proxies to another Singularitee)
    * @param clientLocalModels  client-local model definitions (pure-Java, in-process engines)
    * @param remotes            remote endpoint definitions keyed by server ID
+   * @param unsupportedModels  models whose type no engine of this process serves
    */
   public record WorkspaceRequests(
     String name,
-    List<ModelLoadRequest> models,
+    List<ModelLoadRequest<?>> models,
     List<PipelineModel> pipelines,
     List<WorkspaceDefinition.ModelDefinition> remoteModels,
     List<ClientLocalModelData> clientLocalModels,
-    java.util.Map<String, WorkspaceDefinition.RemoteEndpoint> remotes
+    java.util.Map<String, WorkspaceDefinition.RemoteEndpoint> remotes,
+    List<UnsupportedModel> unsupportedModels
   ) {}
+
+  /**
+   * A model whose {@code type:} names neither a core type nor a type an engine of this
+   * process declares: a misspelling, or the type of an engine this distribution does not
+   * carry. Reported rather than dropped, so that a server counts it as a model that failed
+   * to load.
+   *
+   * @param id     the model's logical id
+   * @param name   the model's name, as declared
+   * @param type   the declared type
+   * @param reason the refusal, naming the types this process does serve
+   */
+  public record UnsupportedModel(String id, String name, String type, String reason) {}
 
   /**
    * A client-local model definition ({@code regex} or
@@ -207,20 +234,25 @@ public final class YamlWorkspaceLoader {
   // ---------------------------------------------------------------------------
 
   private record ModelSplit(
-    List<ModelLoadRequest> local,
+    List<ModelLoadRequest<?>> local,
     List<WorkspaceDefinition.ModelDefinition> remote,
-    List<ClientLocalModelData> clientLocal
+    List<ClientLocalModelData> clientLocal,
+    List<UnsupportedModel> unsupported
   ) {}
 
   private static ModelSplit parseModels(
     WorkspaceDefinition.WorkspaceRoot root,
-    Map<String, String> templateRegistry
+    ModelCodecContext codecContext,
+    Map<String, ModelConfigCodec<?>> modelCodecs
   ) {
-    if (root.models() == null) return new ModelSplit(List.of(), List.of(), List.of());
+    if (root.models() == null) {
+      return new ModelSplit(List.of(), List.of(), List.of(), List.of());
+    }
 
-    List<ModelLoadRequest> local = new ArrayList<>();
+    List<ModelLoadRequest<?>> local = new ArrayList<>();
     List<WorkspaceDefinition.ModelDefinition> remote = new ArrayList<>();
     List<ClientLocalModelData> clientLocal = new ArrayList<>();
+    List<UnsupportedModel> unsupported = new ArrayList<>();
 
     for (ModelDefinition m : root.models()) {
       // Outside the try: a bad task or modality slug fails the workspace rather than
@@ -228,8 +260,16 @@ public final class YamlWorkspaceLoader {
       Publication.validatedTask(m.id(), m.task());
       Publication.validatedModalities(m.id(), m.modalities());
       try {
-        ModelType modelType = ModelType.parse(m.type() == null ? "" : m.type());
-        if (modelType.isRemote()) {
+        var coreType = CoreModelType.find(m.type());
+        if (coreType.isEmpty()) {
+          String type = engineType(m);
+          ModelConfigCodec<?> codec = modelCodecs.get(type);
+          if (codec == null) {
+            unsupported.add(unsupportedModel(m, modelCodecs));
+          } else {
+            local.add(toModelLoadRequest(m, type, codec, codecContext));
+          }
+        } else if (coreType.get().isRemote()) {
           remote.add(m);
           LOGGER.info(
             "Remote model declared: id='{}', type='{}', server='{}'",
@@ -237,17 +277,15 @@ public final class YamlWorkspaceLoader {
             m.type(),
             m.server()
           );
-        } else if (modelType.isClientLocal()) {
+        } else {
           clientLocal.add(new ClientLocalModelData(m));
           LOGGER.info("Client-local model declared: id='{}', type='{}'", m.id(), m.type());
-        } else {
-          local.add(withDecisionTemplate(toModelLoadRequest(m), templateRegistry));
         }
       } catch (Exception e) {
         LOGGER.warn("Skipping model '{}': {}", m.name(), e.getMessage());
       }
     }
-    return new ModelSplit(local, remote, clientLocal);
+    return new ModelSplit(local, remote, clientLocal, unsupported);
   }
 
   /** Drops nulls and blanks from a marker list; the first survivor is the primary marker. */
@@ -260,77 +298,58 @@ public final class YamlWorkspaceLoader {
         .toList();
   }
 
-  /**
-   * Materialises a decision model's {@code prompt.template} when it names a {@code templates:}
-   * entry rather than one of the built-in sources, so the engine never sees the id.
-   */
-  private static ModelLoadRequest withDecisionTemplate(
-    ModelLoadRequest request,
-    Map<String, String> templateRegistry
-  ) {
-    if (request.hasVllmDecision() && request.vllmDecision().custom()) {
-      var config = request.vllmDecision();
-      String source = config.promptSource();
-      if (
-        List.of(LlamaCppDecisionConfig.SOURCE_CHAT, LlamaCppDecisionConfig.SOURCE_NONE).contains(
-          source
-        )
-      ) {
-        return request;
-      }
-      String content = templateRegistry.get(source);
-      if (content == null) {
-        throw new IllegalArgumentException(
-          "vllm_decision.prompt.template '" + source + "' is neither chat, none nor a templates: id"
-        );
-      }
-      return request.withVllmDecision(config.withTemplate(content));
+  /** The engine model type an entry declares, as engines name it. */
+  private static String engineType(ModelDefinition m) {
+    if (m.type() == null || m.type().isBlank()) {
+      throw new IllegalArgumentException("Model type cannot be null or blank");
     }
-    if (!request.hasLlamaCppDecision()) return request;
-    var config = request.llamaCppDecision();
-    String source = config.promptSource();
-    if (
-      List.of(
-        LlamaCppDecisionConfig.SOURCE_MODEL,
-        LlamaCppDecisionConfig.SOURCE_CHAT,
-        LlamaCppDecisionConfig.SOURCE_NONE
-      ).contains(source)
-    ) {
-      return request;
-    }
-    String content = templateRegistry.get(source);
-    if (content == null) {
-      throw new IllegalArgumentException(
-        "llama_cpp_decision.prompt.template '" +
-          source +
-          "' is neither model, chat, none nor a templates: id"
-      );
-    }
-    return request.withLlamaCppDecision(config.withTemplate(content));
+    return m.type().toLowerCase(Locale.ENGLISH);
   }
 
-  private static ModelLoadRequest toModelLoadRequest(ModelDefinition m) {
+  private static UnsupportedModel unsupportedModel(
+    ModelDefinition m,
+    Map<String, ModelConfigCodec<?>> modelCodecs
+  ) {
+    var supported = new TreeSet<>(modelCodecs.keySet());
+    supported.addAll(CoreModelType.names());
+    return new UnsupportedModel(
+      m.id(),
+      m.name(),
+      m.type(),
+      "Unsupported model type: " + m.type() + ". Supported types: " + String.join(", ", supported)
+    );
+  }
+
+  /**
+   * Builds the load request of an engine-backed model: the common keys are read here, the
+   * engine blocks by the codec of the model's {@code type:}.
+   */
+  private static ModelLoadRequest<?> toModelLoadRequest(
+    ModelDefinition m,
+    String type,
+    ModelConfigCodec<?> codec,
+    ModelCodecContext codecContext
+  ) {
     String modelId = m.id() != null ? m.id() : "";
-    String modelName = m.name() != null ? m.name() : "";
-    String modelPath = resolveModelPath(m) != null ? resolveModelPath(m) : "";
-    MemoryCheckPolicyType policy = MemoryCheckPolicyType.parseType(m.memoryCheck());
-    ModelType modelType = ModelType.parse(m.type() == null ? "" : m.type());
-    return modelType
-      .toModelLoadRequest(modelId, modelName, modelPath, policy, m)
-      .withDownloadExclude(downloadExclude(m))
-      .withPublication(
-        Publication.validatedTask(m.id(), m.task()),
-        m.isVisible(),
-        Publication.validatedModalities(m.id(), m.modalities())
-      );
+    return new ModelLoadRequest<>(
+      modelId,
+      m.name() != null ? m.name() : "",
+      type,
+      codec.parse(modelId, m.blocks() != null ? m.blocks() : Map.of(), codecContext),
+      MemoryCheckPolicyType.parseType(m.memoryCheck()),
+      downloadExclude(m),
+      Publication.validatedTask(m.id(), m.task()),
+      m.isVisible(),
+      Publication.validatedModalities(m.id(), m.modalities())
+    );
   }
 
   /**
    * Reads {@code download.exclude:} off a model definition.
    *
-   * <p>Applied here rather than inside each {@link ModelType} branch: the excludes
-   * are model-level and mean the same thing for every engine, so one place keeps
-   * them from being forgotten when a new model type is added.
+   * <p>Applied here rather than inside each codec: the excludes are model-level and mean the
+   * same thing for every engine, so one place keeps them from being forgotten when a new
+   * model type is added.
    */
   private static List<String> downloadExclude(ModelDefinition m) {
     if (m.download() == null || m.download().exclude() == null) {
@@ -342,20 +361,6 @@ public final class YamlWorkspaceLoader {
       .stream()
       .filter(p -> p != null && !p.isBlank())
       .toList();
-  }
-
-  /**
-   * Resolves the model path from the engine-specific sub-block.
-   * Currently only llama_cpp models carry a path (the GGUF filename).
-   */
-  private static String resolveModelPath(ModelDefinition m) {
-    if (m.llamaCpp() != null && m.llamaCpp().path() != null) {
-      return m.llamaCpp().path();
-    }
-    if (m.llamaCppDecision() != null && m.llamaCppDecision().path() != null) {
-      return m.llamaCppDecision().path();
-    }
-    return null;
   }
 
   // ---------------------------------------------------------------------------

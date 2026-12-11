@@ -35,7 +35,12 @@ import org.junit.jupiter.api.io.TempDir;
 class NamedTagsYamlTest {
 
   private static InferStepConfig loadInferStep(Path workspace) throws IOException {
-    var result = YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs());
+    var result = YamlWorkspaceLoader.load(
+      workspace,
+      null,
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
+    );
     assertThat(result.pipelines()).hasSize(1);
     var pipeline = result.pipelines().get(0);
     return (InferStepConfig) pipeline.steps().get(0).config();
@@ -125,7 +130,9 @@ class NamedTagsYamlTest {
       """
     );
 
-    assertThatThrownBy(() -> YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs()))
+    assertThatThrownBy(() ->
+      YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs(), TestEngines.codecs())
+    )
       .isInstanceOf(IllegalArgumentException.class)
       .hasMessageContaining("nope");
   }
@@ -147,7 +154,9 @@ class NamedTagsYamlTest {
       """
     );
 
-    assertThatThrownBy(() -> YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs()))
+    assertThatThrownBy(() ->
+      YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs(), TestEngines.codecs())
+    )
       .isInstanceOf(IllegalArgumentException.class)
       .hasMessageContaining("dup");
   }

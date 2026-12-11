@@ -15,39 +15,21 @@
  */
 package io.gravitee.singularitee.service;
 
-import io.gravitee.singularitee.adapter.ModelEngineFactory;
-import io.gravitee.singularitee.adapter.decision.LlamaCppDecisionFactory;
 import io.gravitee.singularitee.adapter.decision.ProtoTypedEngine;
-import io.gravitee.singularitee.adapter.decision.VllmDecisionFactory;
-import io.gravitee.singularitee.adapter.gliner.GlinerClassifierFactory;
-import io.gravitee.singularitee.adapter.gliner.GlinerDecisionFactory;
-import io.gravitee.singularitee.adapter.gliner.GlinerNerFactory;
-import io.gravitee.singularitee.adapter.textgen.LlamaCppEngineFactory;
-import io.gravitee.singularitee.adapter.textgen.VllmEngineFactory;
 import io.gravitee.singularitee.engine.api.DecisionEngine;
 import io.gravitee.singularitee.engine.api.ModelEngine;
 import io.gravitee.singularitee.engine.api.ModelEngineToken;
 import io.gravitee.singularitee.engine.api.TextGenEngine;
+import io.gravitee.singularitee.engine.api.model.ModelLoadRequest;
 import io.gravitee.singularitee.engine.api.registry.ModelRegistry;
-import io.gravitee.singularitee.grpc.resolver.GgufModelResolver;
-import io.gravitee.singularitee.grpc.resolver.GlinerModelResolver;
-import io.gravitee.singularitee.grpc.resolver.OnnxModelResolver;
-import io.gravitee.singularitee.grpc.resolver.VllmModelResolver;
 import io.gravitee.singularitee.inference.api.ClientFacingException;
+import io.gravitee.singularitee.plugin.api.EnginePlugins;
 import io.gravitee.singularitee.protocol.*;
-import io.gravitee.singularitee.workspace.ModelLoadRequest;
-import io.reactivex.rxjava3.core.Scheduler;
-import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import io.vertx.core.Completable;
 import io.vertx.core.Future;
-import io.vertx.core.Vertx;
-import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,7 +38,7 @@ import org.slf4j.LoggerFactory;
  * Vert.x gRPC service implementation for model lifecycle management (read-only: Get / List).
  *
  * <p>Implements the generated {@code GraviteeModelServiceApi} and delegates all
- * engine creation to {@link ModelEngineFactory} implementations. The registry
+ * engine creation to the engines the process carries ({@link EnginePlugins}). The registry
  * manages the running engines; this service translates gRPC requests into
  * registry operations.
  *
@@ -73,27 +55,8 @@ public class GraviteeModelServiceImpl
 
   private static final Logger LOGGER = LoggerFactory.getLogger(GraviteeModelServiceImpl.class);
 
-  /**
-   * Where vLLM models load: one platform thread that lives as long as the process. The load runs
-   * the model on the loading thread, and runtimes under vLLM (MLX on Metal) keep per-thread state
-   * holding Python objects that is freed when that thread exits, crashing the JVM. A pool thread
-   * exits once idle, so vLLM loads never run on one. The thread starts on the first vLLM load.
-   */
-  private static final Scheduler VLLM_LOADER = Schedulers.from(
-    Executors.newSingleThreadExecutor(runnable -> {
-      Thread thread = new Thread(runnable, "vllm-loader");
-      thread.setDaemon(true);
-      return thread;
-    })
-  );
-
-  private final Vertx vertx;
   private final ModelRegistry registry;
-  private final Map<ModelType, ModelEngineFactory> factories;
-  private final GgufModelResolver ggufResolver;
-  private final OnnxModelResolver onnxResolver;
-  private final GlinerModelResolver glinerResolver;
-  private final VllmModelResolver vllmResolver;
+  private final EnginePlugins engines;
 
   /**
    * Per-model map of active stream contexts, keyed by sequence ID.
@@ -109,23 +72,10 @@ public class GraviteeModelServiceImpl
     return streamsByModel.get(modelId);
   }
 
-  /** Wires the service to the registry, the per-type engine factories and the weight resolvers. */
-  public GraviteeModelServiceImpl(
-    Vertx vertx,
-    ModelRegistry registry,
-    Map<ModelType, ModelEngineFactory> factories,
-    GgufModelResolver ggufResolver,
-    OnnxModelResolver onnxResolver,
-    GlinerModelResolver glinerResolver,
-    VllmModelResolver vllmResolver
-  ) {
-    this.vertx = vertx;
+  /** Wires the service to the registry and the engines that load its models. */
+  public GraviteeModelServiceImpl(ModelRegistry registry, EnginePlugins engines) {
     this.registry = registry;
-    this.factories = factories;
-    this.ggufResolver = ggufResolver;
-    this.onnxResolver = onnxResolver;
-    this.glinerResolver = glinerResolver;
-    this.vllmResolver = vllmResolver;
+    this.engines = engines;
   }
 
   /** Returns the underlying {@link ModelRegistry}. */
@@ -144,25 +94,17 @@ public class GraviteeModelServiceImpl
    * @param request the model load request built by the workspace loader
    * @return a {@link Future} emitting the resolved model ID
    */
-  public Future<String> loadAndRegisterModel(ModelLoadRequest request) {
-    var modelType = resolveModelType(request);
-    var factory = factories.get(modelType);
-    if (factory == null) {
-      return Future.failedFuture(
-        ClientFacingException.invalid("Unsupported model type: " + modelType)
-      );
-    }
-
-    String requestedId = request.modelId() != null ? request.modelId() : "";
+  public Future<String> loadAndRegisterModel(ModelLoadRequest<?> request) {
+    String requestedId = request.modelId();
     LOGGER.info(
-      "Loading model: name={}, type={}, path={}, requestedId={}",
+      "Loading model: name={}, type={}, requestedId={}",
       request.modelName(),
-      modelType,
-      request.modelPath(),
+      request.type(),
       requestedId.isBlank() ? "(auto)" : requestedId
     );
 
-    return rxBuildEngine(request, factory)
+    return engines
+      .load(request)
       .observeOn(Schedulers.io())
       .map(engine -> {
         var activeStreams = new ConcurrentHashMap<Integer, StreamContext>();
@@ -363,140 +305,6 @@ public class GraviteeModelServiceImpl
   // Private helpers
   // ---------------------------------------------------------------------------
 
-  private Single<ModelEngine> rxBuildEngine(ModelLoadRequest request, ModelEngineFactory factory) {
-    // llama.cpp text-gen: resolve / download the single GGUF file (blocking, offloaded to IO)
-    if (
-      factory instanceof LlamaCppEngineFactory llamaFactory &&
-      ggufResolver != null &&
-      request.modelPath() != null &&
-      !request.modelPath().isEmpty()
-    ) {
-      return Single.fromCallable(() -> {
-        Path resolved = ggufResolver.resolve(request.modelName(), request.modelPath());
-        // mmproj / lora sidecars live in the same HF repo; resolve/download them too,
-        // otherwise the engine receives bare filenames and fails to load (VLM/ALM, LoRA).
-        var cfg = request.llamaCppConfig();
-        Path mmproj = cfg.mmprojPath().isEmpty()
-          ? null
-          : ggufResolver.resolve(request.modelName(), cfg.mmprojPath());
-        Path lora = cfg.loraPath().isEmpty()
-          ? null
-          : ggufResolver.resolve(request.modelName(), cfg.loraPath());
-        // Speculative sidecars: a draft model or EAGLE3 head normally lives in its OWN repo, so
-        // each carries an optional repo id and only falls back to the target's.
-        Path draft = cfg.draftPath().isEmpty()
-          ? null
-          : ggufResolver.resolve(
-            cfg.draftModel().isEmpty() ? request.modelName() : cfg.draftModel(),
-            cfg.draftPath()
-          );
-        Path eagle3 = cfg.eagle3Path().isEmpty()
-          ? null
-          : ggufResolver.resolve(
-            cfg.eagle3Model().isEmpty() ? request.modelName() : cfg.eagle3Model(),
-            cfg.eagle3Path()
-          );
-        return llamaFactory.create(request, resolved, mmproj, lora, draft, eagle3);
-      }).subscribeOn(Schedulers.io());
-    }
-
-    // llama.cpp embedding: same GGUF resolution path as text-gen
-    if (
-      factory instanceof
-        io.gravitee.singularitee.adapter.embedding.LlamaCppEmbeddingFactory llamaEmbedFactory &&
-      ggufResolver != null &&
-      request.modelPath() != null &&
-      !request.modelPath().isEmpty()
-    ) {
-      return Single.fromCallable(() -> {
-        Path resolved = ggufResolver.resolve(request.modelName(), request.modelPath());
-        return llamaEmbedFactory.create(request, resolved);
-      }).subscribeOn(Schedulers.io());
-    }
-
-    // llama.cpp reranker: same GGUF resolution path as text-gen
-    if (
-      factory instanceof
-        io.gravitee.singularitee.adapter.reranker.LlamaCppRerankerFactory llamaRerankerFactory &&
-      ggufResolver != null &&
-      request.modelPath() != null &&
-      !request.modelPath().isEmpty()
-    ) {
-      return Single.fromCallable(() -> {
-        Path resolved = ggufResolver.resolve(request.modelName(), request.modelPath());
-        return (ModelEngine) llamaRerankerFactory.create(request, resolved);
-      }).subscribeOn(Schedulers.io());
-    }
-
-    // llama.cpp decision: the GGUF and its LoRA come from the same repository
-    if (
-      factory instanceof LlamaCppDecisionFactory decisionFactory &&
-      ggufResolver != null &&
-      !request.modelPath().isEmpty()
-    ) {
-      return Single.fromCallable(() -> {
-        Path resolved = ggufResolver.resolve(request.modelName(), request.modelPath());
-        String loraPath = request.llamaCppDecision().loraPath();
-        Path lora = loraPath.isEmpty() ? null : ggufResolver.resolve(request.modelName(), loraPath);
-        return decisionFactory.create(request, resolved, lora);
-      }).subscribeOn(Schedulers.io());
-    }
-
-    // vLLM custom decision model: weights downloaded like a vllm model's. The vllm-sr models fall
-    // through: their runtime resolves and verifies its own pinned files.
-    if (
-      factory instanceof VllmDecisionFactory decisionFactory &&
-      request.vllmDecision().custom() &&
-      vllmResolver != null
-    ) {
-      return vllmResolver
-        .resolve(request.modelName(), request.downloadExclude())
-        .observeOn(VLLM_LOADER)
-        .map(resolved -> decisionFactory.create(request, resolved));
-    }
-
-    // vLLM: download the model in Java first, then hand the engine a directory.
-    // Same reason as every other backend: one cache, one download path, and a
-    // load that needs no network once warm.
-    if (factory instanceof VllmEngineFactory vllmFactory && vllmResolver != null) {
-      return vllmResolver
-        .resolve(request.modelName(), request.downloadExclude())
-        .flatMap(resolved ->
-          vllmLoraDirectory(request, resolved).map(lora ->
-            new VllmPaths(resolved, lora.orElse(null))
-          )
-        )
-        .observeOn(VLLM_LOADER)
-        .map(paths -> vllmFactory.create(request, paths.model(), paths.lora()));
-    }
-
-    // ONNX: resolve / download model, tokenizer, and optional config (fully reactive)
-    if (
-      (factory instanceof io.gravitee.singularitee.adapter.classifier.OnnxClassifierFactory ||
-        factory instanceof io.gravitee.singularitee.adapter.embedding.OnnxEmbeddingFactory ||
-        factory instanceof io.gravitee.singularitee.adapter.reranker.OnnxRerankerFactory) &&
-      onnxResolver != null
-    ) {
-      return onnxResolver.resolve(request).observeOn(Schedulers.io()).map(factory::create);
-    }
-
-    // GLiNER: resolve / download model directory reactively (download stays off the event loop)
-    if (
-      (factory instanceof GlinerClassifierFactory ||
-        factory instanceof GlinerNerFactory ||
-        factory instanceof GlinerDecisionFactory) &&
-      glinerResolver != null
-    ) {
-      return glinerResolver.resolve(request).observeOn(Schedulers.io()).map(factory::create);
-    }
-
-    // The vLLM Semantic Router decision models resolve their own files and land here.
-    boolean vllm = factory instanceof VllmEngineFactory || factory instanceof VllmDecisionFactory;
-    return Single.fromCallable(() -> factory.create(request)).subscribeOn(
-      vllm ? VLLM_LOADER : Schedulers.io()
-    );
-  }
-
   /** Decision models advertise the "decisions" output modality and what they accept. */
   private static void addDecisionInfo(GetModelResponse.Builder builder, ModelEngine engine) {
     if (engine instanceof DecisionEngine decision) {
@@ -516,22 +324,6 @@ public class GraviteeModelServiceImpl
         ? typed.protoModelType()
         : ModelType.MODEL_TYPE_LLAMA_CPP_DECISION;
     };
-  }
-
-  private static ModelType resolveModelType(ModelLoadRequest req) {
-    if (req.hasLlamaCppConfig()) return ModelType.MODEL_TYPE_LLAMA_CPP;
-    if (req.hasVllmConfig()) return ModelType.MODEL_TYPE_VLLM;
-    if (req.hasOnnxClassifier()) return ModelType.MODEL_TYPE_ONNX_CLASSIFIER;
-    if (req.hasOnnxEmbedding()) return ModelType.MODEL_TYPE_ONNX_EMBEDDING;
-    if (req.hasOnnxReranker()) return ModelType.MODEL_TYPE_ONNX_RERANKER;
-    if (req.hasGlinerClassifier()) return ModelType.MODEL_TYPE_GLINER_CLASSIFIER;
-    if (req.hasGlinerNer()) return ModelType.MODEL_TYPE_GLINER_NER;
-    if (req.hasLlamaCppEmbedding()) return ModelType.MODEL_TYPE_LLAMA_CPP_EMBEDDING;
-    if (req.hasLlamaCppReranker()) return ModelType.MODEL_TYPE_LLAMA_CPP_RERANKER;
-    if (req.hasLlamaCppDecision()) return ModelType.MODEL_TYPE_LLAMA_CPP_DECISION;
-    if (req.hasVllmDecision()) return ModelType.MODEL_TYPE_VLLM_DECISION;
-    if (req.hasGlinerDecision()) return ModelType.MODEL_TYPE_GLINER_DECISION;
-    return ModelType.MODEL_TYPE_UNSPECIFIED;
   }
 
   private static FinishReason toProtoFinishReason(String reason) {
@@ -562,28 +354,6 @@ public class GraviteeModelServiceImpl
       .setSampleCount(perf.sampleCount())
       .build();
   }
-
-  /**
-   * The model's default LoRA adapter directory ({@code vllm.lora_path}). From another repository
-   * ({@code vllm.lora_repo}) only that folder is downloaded, through the same cache as the weights. Empty when
-   * the model has no default adapter.
-   */
-  private Single<Optional<Path>> vllmLoraDirectory(ModelLoadRequest request, Path modelDir) {
-    var cfg = request.vllmConfig();
-    if (!cfg.hasDefaultLora()) {
-      return Single.just(Optional.empty());
-    }
-    boolean ownRepo = cfg.loraRepo().isEmpty() || cfg.loraRepo().equals(request.modelName());
-    if (Path.of(cfg.loraPath()).isAbsolute() || ownRepo) {
-      return Single.just(Optional.of(VllmEngineFactory.loraDirectory(cfg, modelDir)));
-    }
-    return vllmResolver
-      .resolveAdapter(cfg.loraRepo(), cfg.loraPath())
-      .map(dir -> Optional.of(VllmEngineFactory.loraDirectory(cfg, dir)));
-  }
-
-  /** A vLLM model on disk: its weights directory and its default LoRA adapter directory, null when none. */
-  private record VllmPaths(Path model, Path lora) {}
 
   // gRPC transport: a failure leaves as a status carrying its message (see GrpcErrors).
 

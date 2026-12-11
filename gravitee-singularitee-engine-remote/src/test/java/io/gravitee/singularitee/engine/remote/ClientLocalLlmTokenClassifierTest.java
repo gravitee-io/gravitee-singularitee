@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -109,7 +110,7 @@ class ClientLocalLlmTokenClassifierTest {
   void builds_over_a_registered_llm_and_composes(@TempDir Path tmp) throws IOException {
     Path file = tmp.resolve("workspace.yaml");
     Files.writeString(file, YAML);
-    var ws = YamlWorkspaceLoader.load(file, null, TestStepPlugins.codecs());
+    var ws = YamlWorkspaceLoader.load(file, null, TestStepPlugins.codecs(), Map.of());
 
     var def = ws.clientLocalModels().getFirst().definition().llmTokenClassifier();
     assertThat(def.modelId()).isEqualTo("span-llm");

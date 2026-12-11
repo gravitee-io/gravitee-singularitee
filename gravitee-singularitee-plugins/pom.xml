@@ -30,7 +30,7 @@
     <packaging>pom</packaging>
 
     <name>Gravitee.io - Singularitee - Plugins</name>
-    <description>One module per core pipeline step. Every step executes from a gravitee plugin; the twelve steps here are OSS and always shipped. Further steps can live in their own repositories, loaded the same way. A plugin is a decorator over parent-loaded engine APIs and never loads a model or a native library.</description>
+    <description>One module per core pipeline step and one per model engine, each packaged as a gravitee plugin zip. The steps here are OSS and always shipped; further steps can live in their own repositories, loaded the same way. A step plugin is a decorator over parent-loaded engine APIs and never loads a model or a native library. An engine plugin carries its binding and its adapters, and owns the native libraries it loads.</description>
 
     <modules>
         <module>gravitee-singularitee-plugin-break</module>
@@ -46,12 +46,16 @@
         <module>gravitee-singularitee-plugin-todo</module>
         <module>gravitee-singularitee-plugin-decide</module>
         <module>gravitee-singularitee-plugin-infer</module>
+        <module>gravitee-singularitee-plugin-engine-llama-cpp</module>
+        <module>gravitee-singularitee-plugin-engine-onnx</module>
+        <module>gravitee-singularitee-plugin-engine-gliner</module>
+        <module>gravitee-singularitee-plugin-engine-vllm</module>
     </modules>
 
     <dependencies>
         <!-- Every plugin implements the SPI and executes against the engine. Provided: the
-             container ships plugin-api, engine and protocol in lib/, and the plugin class loader
-             is parent-first, so these never travel inside a plugin zip. -->
+             container ships plugin-api, engine and protocol in lib/, and the plugin class loaders
+             are parent-first, so these never travel inside a plugin zip. -->
         <dependency>
             <groupId>io.gravitee.singularitee</groupId>
             <artifactId>gravitee-singularitee-plugin-api</artifactId>
@@ -76,8 +80,8 @@
     </dependencies>
 
     <build>
-        <!-- Every step plugin is packaged as a gravitee plugin zip; each module opts in
-             (the aggregator itself packages nothing). -->
+        <!-- Every plugin, step or engine, is packaged as a gravitee plugin zip; each module
+             opts in (the aggregator itself packages nothing). -->
         <pluginManagement>
             <plugins>
                     <plugin>
@@ -87,7 +91,7 @@
                         <configuration>
                             <appendAssemblyId>false</appendAssemblyId>
                             <descriptors>
-                                <descriptor>${project.parent.basedir}/step-plugin-assembly.xml</descriptor>
+                                <descriptor>${project.parent.basedir}/plugin-assembly.xml</descriptor>
                             </descriptors>
                         </configuration>
                         <executions>
@@ -120,6 +124,49 @@
             </resource>
         </resources>
         <plugins>
+            <!-- Stages the runtime class path of a plugin, as Maven resolves it, for the lib/ of
+                 its zip (see plugin-assembly.xml). The staging directory is emptied first, so a
+                 jar a module no longer depends on never lingers into its zip. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-clean-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>reset-plugin-lib</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>clean</goal>
+                        </goals>
+                        <configuration>
+                            <excludeDefaultDirectories>true</excludeDefaultDirectories>
+                            <filesets>
+                                <fileset>
+                                    <directory>${project.build.directory}/plugin-lib</directory>
+                                </fileset>
+                            </filesets>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.11.0</version>
+                <executions>
+                    <execution>
+                        <id>stage-plugin-lib</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <includeScope>runtime</includeScope>
+                            <outputDirectory>${project.build.directory}/plugin-lib</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>

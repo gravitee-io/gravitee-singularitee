@@ -25,12 +25,13 @@ A pipeline is a directed graph of steps that the engine walks reactively. The sa
 | `protocol` | `.proto` contract and generated Vert.x gRPC stubs. Source of truth for the wire. |
 | `engine-api` | The contracts a step plugin compiles against: the step SPI (`StepExecutor`, `StepConfigCodec`), the pipeline/step model, `PipelineContext`/`StepContext`, the engine model interfaces (`TextGenEngine`, `ClassifierEngine`, `EmbeddingEngine`, `RerankerEngine`, `DecisionEngine`), the registries, template rendering and `DecisionMessages` (decision calls between protocol and engine, both ways). |
 | `engine` | The runtime that wires and executes those contracts: `StepExecutorFactory`, `StepDispatcher` (the decorator chain), the platform decorators, `PipelineExecutor` (reactive DAG walker) and `ConversationStore`. Depends on `engine-api`; holds no step executors (those are plugins). |
-| `plugin-api` | The step plugin SPI (`StepExecutorPlugin`, `StepDecoratorPlugin`, `StepExecutorServices`) and the plugin assembly with its license gate. |
-| `plugins` | One module per core step: the thirteen OSS steps, always shipped. Further steps can live in their own plugin repositories, loaded the same way. |
+| `plugin-api` | The step plugin SPI (`StepExecutorPlugin`, `StepDecoratorPlugin`, `StepExecutorServices`) and the plugin assembly with its license gate; the engine SPI (`EnginePlugin`, `ModelTypeProvider`, `ModelEngineFactory`, `EngineServices`) and its assembly, `EnginePlugins`. |
+| `plugins` | One module per core step: the thirteen OSS steps, always shipped. Further steps can live in their own plugin repositories, loaded the same way. Also one module per engine (`plugin-engine-llama-cpp`, `-onnx`, `-gliner`, `-vllm`): the model types it serves, each with the codec of its YAML blocks, its factory, its adapters and its weight resolver. Each engine ships as a plugin zip that carries its inference library, so a distribution gains or loses an engine with its zip. |
+| `engine-adapter` | What the engines share: `BlockingEngineAdapter`, `MicroBatcher`, `AbstractTextGenEngine`, `AbstractRerankerEngine`, the decision engines over a `DecisionRunner`, and the model cache layout (`CachePaths`, `CacheMarker`). |
 | `engine-remote` | `Remote*Engine` proxies for `remote_*` model types and `ClientPipelineExecutor`. |
 | `inference` | Vendored engines (`-api`, `-llama-cpp`, `-vllm`, `-onnx`, `-math`) behind `EngineAdapter` and `AbstractBatchEngine`, plus `-decision`: engine-agnostic decision models (per-family prompt layout, scoring, answers) over a `DecisionBackend` an engine implements. `-vllm` also maps decisions onto vLLM Semantic Router's runtime, which scores them itself. |
-| `workspace` | `YamlWorkspaceLoader`: YAML to model load requests and the Java pipeline model; step configs are parsed by the plugins' codecs. `ModelType` lives here. |
-| `grpc` | gRPC service implementations, engine-adapter factories, HuggingFace resolvers. |
+| `workspace` | `YamlWorkspaceLoader`: YAML to model load requests and the Java pipeline model; step configs are parsed by the plugins' codecs, engine blocks by the engines' codecs. `CoreModelType` (the `remote_*` and pure Java types) lives here. |
+| `grpc` | gRPC service implementations and the HuggingFace downloader. Models load through `EnginePlugins`; no engine is a dependency. |
 | `http` | OpenAI-compatible HTTP API. Pure translation, no inference logic. |
 | `client` | `SingulariteeClient`: thin gRPC client, the only dependency a caller needs. |
 | `standalone` | `bootstrap` (classloader entry point), `container` (`SingulariteeNode`, Spring config, server components), `distribution` (assembly), `e2e` (black-box tests against the built distribution). |
@@ -43,8 +44,13 @@ Before any of that, the node's boot phase bootstraps its `PluginRegistry` (it sc
 `plugins/` for plugin zips) and reads the platform license (`license.key`, OSS when absent);
 the main context then assembles the step executors from those plugins, gating each on its
 manifest `feature`, and creates the dispatcher only once every core step type has an executor.
+The engines are assembled next to them (`EnginePlugins`), from the engine plugins the registry
+discovered: an engine whose zip the flavour leaves out is not installed, and a model of one of
+its types fails its load with `Unsupported model type`. No native library is loaded at boot:
+an engine prepares its process-wide state before its first model.
 Two failures deliberately do not follow the WARN-and-continue rule: a misassembled plugin set
-(two providers for a type, or a missing core step) fails at boot, and a workspace declaring a
+(two providers for a type, a missing core step, an engine whose required engine is not
+installed) fails at boot, and a workspace declaring a
 step whose license feature is missing fails the workspace load with the feature named, so the
 node never reports ready with a safety step silently absent.
 
@@ -92,17 +98,22 @@ Semantics of guards, routing, loops and sub-pipelines are in the [guides](../REA
 
 ## Plugins
 
-Every pipeline step executes from a gravitee plugin: a zip under `${gravitee.home}/plugins`
-whose jar carries a `plugin.properties` (`type=step`, `class=` the `StepExecutorPlugin`
-implementation, and an optional `feature=` when the step requires a license feature). The node's `PluginRegistry` scans the
-directory at boot; gravitee's `PluginClassLoader` gives each plugin a `URLClassLoader` whose
-parent is the container classloader, delegating parent-first: engine APIs, models and native
-libraries (llama.cpp, ONNX Runtime, the embedded CPython of vLLM) always resolve from the main
-classloader. This is not a style choice: those natives are process-global singletons, and a
-second classloader touching them means an `UnsatisfiedLinkError` or a doubly initialised
-interpreter. A plugin is therefore a decorator over parent-loaded APIs and nothing else, and
-its jar carries only its own extra runtime deps (engine, protocol and plugin-api are
-`provided`).
+Steps and engines are gravitee plugins: a zip under `${gravitee.home}/plugins` whose jar
+carries a `plugin.properties` (`type=`, `class=`, and an optional `feature=` when the plugin
+requires a license feature). The node's `PluginRegistry` scans the directory at boot.
+
+### Step plugins
+
+Every pipeline step executes from a plugin of `type=step` whose `class=` is the
+`StepExecutorPlugin` implementation. Gravitee's `PluginClassLoader` gives each plugin a
+`URLClassLoader` whose parent is the container classloader, delegating parent-first: the step
+contracts, the engine model interfaces and the registries always resolve from the platform. A
+step plugin never bundles or loads an inference library. This is not a style choice: llama.cpp,
+ONNX Runtime and the embedded CPython of vLLM are process-global singletons owned by the engine
+plugins, and a second classloader touching one means an `UnsatisfiedLinkError` or a doubly
+initialised interpreter. A step plugin is therefore a decorator over parent-loaded APIs and
+nothing else, and its jar carries only its own extra runtime deps (engine, protocol and
+plugin-api are `provided`).
 
 A `StepExecutorPlugin` contributes a step type, the `StepConfigCodec` that parses the step's
 YAML `config:` block, and the `StepExecutor` built from the parent-owned
@@ -117,6 +128,43 @@ providers for one type is a misassembly and fails; a core type without an execut
 named (node licensing, the same `LicenseManager` the rest of Gravitee uses). Steps never cross
 the wire: the pipeline DAG is a Java model built from YAML, and the proto only carries pipeline
 metadata.
+
+### Engine plugins
+
+An engine plugin (`type=engine`, `class=` the `EnginePlugin` implementation) carries an
+inference library whole: the binding, the vendored engine over it, the adapters, the weight
+resolver and the model types they serve. Its zip holds the plugin jar and, under `lib/`, what
+the platform does not ship; the platform modules (`engine-api`, `plugin-api`,
+`engine-adapter`, `inference-api`) are `provided`. The four engines are `llama-cpp`, `onnx`,
+`gliner` and `vllm`.
+
+| Manifest key | Meaning |
+| --- | --- |
+| `id` | The engine's name: the one `engine.<id>.enabled` and other manifests refer to. |
+| `natives` | The native libraries the engine loads, comma separated. A native library has one owner per process: two engines naming the same one fail the boot. |
+| `dependencies` | `engine:<id>`, comma separated: engines this one cannot run without. One that is not installed fails the boot. |
+| `optional` | `engine:<id>`, comma separated: engines this one uses when they are installed. |
+| `feature` | A license feature. Without it the engine's model types still parse, and loading one fails with the feature named. |
+
+`EnginePlugins.assemble` gives each engine a parent-first `URLClassLoader` over the platform
+classloader, named `engine:<id>`. Engines linked by `dependencies` or `optional` share one:
+GLiNER runs on ONNX Runtime and, for a ggml bundle, on llama.cpp, and a binding resolves
+native symbols only through the classloader that loaded the library, so the default
+distribution has `engine:onnx+llama-cpp+gliner` and `engine:vllm`. Nothing of an engine
+belongs in the platform's `lib/`: a class found there wins over the zip, and the assembly
+refuses to start, naming the jar.
+
+No native library is loaded at boot. `EnginePlugin.initialize` runs once, before the engine's
+first model and after the engines it requires, with the engine's classloader as thread context
+classloader. A failure there fails that engine's models and is not retried; the other engines
+keep serving. A model whose construction meets a missing class or native library (a ggml
+GLiNER bundle without the `llama-cpp` plugin) fails its own load, with the engine and its
+absent optional engines named: factories route construction through `EngineLinkage.checked`
+for that. `shutdown` runs for the initialised engines, dependants first.
+
+Rules enforced at boot: two engines serving one model type fail, a required engine that is not
+installed fails, a cycle between engines fails, and `engine.<id>.enabled: false` removes an
+engine as if its zip were absent.
 
 ## Workspaces
 
