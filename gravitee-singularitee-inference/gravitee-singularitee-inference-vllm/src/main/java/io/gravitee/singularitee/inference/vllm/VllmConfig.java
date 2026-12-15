@@ -39,7 +39,6 @@ import java.nio.file.Path;
  * @param enforceEager Whether to disable CUDA graphs
  * @param trustRemoteCode Whether to allow custom code from HuggingFace
  * @param quantization Quantization method (e.g. "awq", "gptq"), or null for none
- * @param swapSpace CPU swap space in GB, or 0 for default
  * @param seed Global random seed, or null for random
  * @param enablePrefixCaching Whether to enable KV cache prefix caching, or {@code null}
  *                            to leave the engine default in place
@@ -77,8 +76,8 @@ import java.nio.file.Path;
  *                             default (1). Combined with tensor parallelism for multi-node.
  * @param distributedExecutorBackend Executor for distributed workers ("mp" or "ray"), or null for
  *                                   vLLM's default. Setting either parallel size above 1, or this
- *                                   backend, switches vLLM4j to the V1 engine with subprocess
- *                                   workers.
+ *                                   backend, moves the engine core to a subprocess with its own
+ *                                   GPU workers.
  * @author Rémi SULTAN (remi.sultan at graviteesource.com)
  * @author GraviteeSource Team
  */
@@ -93,7 +92,6 @@ public record VllmConfig(
   boolean enforceEager,
   boolean trustRemoteCode,
   String quantization,
-  double swapSpace,
   Integer seed,
   Boolean enablePrefixCaching,
   boolean enableChunkedPrefill,

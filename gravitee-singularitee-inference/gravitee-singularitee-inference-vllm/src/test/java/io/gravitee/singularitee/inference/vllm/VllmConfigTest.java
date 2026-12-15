@@ -105,7 +105,6 @@ class VllmConfigTest {
         false,
         true,
         "awq",
-        4.0,
         42,
         true,
         false,
@@ -138,7 +137,6 @@ class VllmConfigTest {
       assertThat(config.enforceEager()).isFalse();
       assertThat(config.trustRemoteCode()).isTrue();
       assertThat(config.quantization()).isEqualTo("awq");
-      assertThat(config.swapSpace()).isEqualTo(4.0);
       assertThat(config.seed()).isEqualTo(42);
       assertThat(config.enablePrefixCaching()).isTrue();
       assertThat(config.enableChunkedPrefill()).isFalse();
@@ -182,7 +180,6 @@ class VllmConfigTest {
       false,
       false,
       null,
-      0.0,
       null,
       false,
       false,

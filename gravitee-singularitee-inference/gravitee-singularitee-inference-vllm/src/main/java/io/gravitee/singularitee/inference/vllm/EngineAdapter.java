@@ -166,7 +166,6 @@ public class EngineAdapter
     if (config.enforceEager()) builder.enforceEager(true);
     if (config.trustRemoteCode()) builder.trustRemoteCode(true);
     if (config.quantization() != null) builder.quantization(config.quantization());
-    if (config.swapSpace() > 0) builder.swapSpace(config.swapSpace());
     if (config.seed() != null) builder.seed(config.seed());
     // Three-valued, unlike the other booleans, because a backend can need it OFF.
     // vllm-metal's paged-attention runtime loses the RequestState for cached

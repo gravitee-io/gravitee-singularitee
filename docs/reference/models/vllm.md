@@ -138,7 +138,7 @@ non-positive properties count as unset.
 - **Opt-in.** The build skips the venv (`vllm.setupVenv.skip=true`). Create it with
   `./scripts/setup-venv.sh -b cuda` (or `metal`, `cpu`) and run any `examples/vllm/*.yaml`;
   `--venv` or `$VLLM_VENV` point elsewhere. vLLM4j is compiled against one vLLM Python API:
-  keep the venv's vLLM at the pinned version (`0.31.0`, matching `Dockerfile.vllm-cuda`).
+  keep the venv's vLLM at the pinned version (`0.34.0`, matching `Dockerfile.vllm-cuda`).
 - **`gpu_memory_utilization` is a fraction of total memory.** On Apple Silicon it applies to
   total unified memory, so use the `*-mac.yaml` examples there; the other files are sized
   for datacenter cards (40 to 80 GB). When the budget cannot hold the weights the load is refused up front with
@@ -163,8 +163,8 @@ non-positive properties count as unset.
 - **Modalities.** `vision_config` / `audio_config` in `config.json` make the model report
   `image` / `audio`. A model never resolved to a local directory reports text-only; declare
   `modalities:` there.
-- **Any of the three topology keys above its default switches vLLM to the V1 engine with
-  subprocess workers.**
+- **Any of the three topology keys above its default moves the engine core to a subprocess with
+  its own GPU workers.**
 - **One backend per process.** Do not co-locate `vllm` with llama.cpp or ONNX models; the
   native libraries and GPU memory conflict. Use `examples/modular/server-vllm-*.yaml` with a
   client workspace.

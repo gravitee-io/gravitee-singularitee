@@ -326,12 +326,12 @@ The script exports `GRAVITEE_HTTP_ENABLED=true`, `GRAVITEE_HTTP_PORT`, `GRAVITEE
 
 | Flag | Default | Purpose |
 | --- | --- | --- |
-| `-b metal\|cuda\|cpu` | required | Backend. `metal` and `cpu` build the vLLM core from source and `metal` adds the vllm-metal wheel; `cuda` installs the wheel matching the driver (the `+cu129` wheel below driver 580). |
+| `-b metal\|cuda\|cpu` | required | Backend. `metal` and `cpu` build the vLLM core from source and `metal` adds the vllm-metal wheel; `cuda` installs the CUDA 13 wheel and refuses an NVIDIA driver older than r580, which cannot run it. |
 | `-d DIR` | `~/.venv-gravitee-ai` | Parent directory; the venv is created at `DIR/.venv`. |
 | `-v VERSION` | `3.12` | Python version, always a uv-managed standalone build. |
 | `-r` | off | Also install `vllm-srun`, the model runtime [`vllm_decision`](./models/vllm_decision.md) runs on (same as `VLLM4J_DECISION=1`). |
 
-The script pins vLLM `0.31.0`, `xgrammar 0.2.7`, `apache-tvm-ffi 0.1.11` and the semantic-router commit `vllm-srun` is built from (`SR_RUNTIME_REF`); the vllm-metal wheel is resolved to the newest one for that vLLM version, with its SHA-256 checked. The Maven profiles `-Pvllm-integration,metal|cuda|cpu` invoke it during `initialize`; `-Dvllm.venv.path=` points the build at an existing venv and `vllm.setupVenv.skip=true` (the default) skips it.
+The script pins vLLM `0.34.0`, `xgrammar 0.2.8`, `apache-tvm-ffi 0.1.11` and the semantic-router commit `vllm-srun` is built from (`SR_RUNTIME_REF`); the vllm-metal wheel is resolved to the newest one for that vLLM version, with its SHA-256 checked. The Maven profiles `-Pvllm-integration,metal|cuda|cpu` invoke it during `initialize`; `-Dvllm.venv.path=` points the build at an existing venv and `vllm.setupVenv.skip=true` (the default) skips it.
 
 ### Taskfile variables
 
