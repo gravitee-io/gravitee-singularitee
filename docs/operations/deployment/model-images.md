@@ -202,8 +202,8 @@ ARG BASE_IMAGE=singularitee:llama-base
 
 FROM debian:bookworm-slim AS llama-natives
 # Keep both in step with install.sh (LLAMA_CPP_VERSION, LLAMA_CPP_SHA256_ubuntu_x64).
-ARG LLAMA_CPP_VERSION=b12359
-ARG LLAMA_CPP_SHA256=0bc1f091e8916102b6d8f2cf944233a620e90a0f856c72d0ce41150c65c2e72e
+ARG LLAMA_CPP_VERSION=b12977
+ARG LLAMA_CPP_SHA256=59087e9af2e630a53bc41949c297b69a34d8c2b5aa6b60e1aa1fe11804d0a76b
 RUN apt-get update && apt-get install --yes --no-install-recommends curl ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 # The loader expects the libraries flat, without llama.cpp's own tool implementations.

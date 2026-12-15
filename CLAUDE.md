@@ -407,7 +407,7 @@ against a specific vLLM Python API, so a drifting venv fails at model load rathe
 the script and the Dockerfile. See [Engines](#engines-llamacpp-is-the-default) for the setup itself.
 
 **Keep `LLAMACPP_VERSION` in lockstep with llamaj.cpp.** The FFI bindings are ABI-specific;
-a mismatch shows up as a runtime `NoSuchMethodError`. Currently llama.cpp `v1.0.0` (nightly `b12359`) ↔ llamaj.cpp `2.12.0`
+a mismatch shows up as a runtime `NoSuchMethodError`. Currently llama.cpp `v1.1.1` (nightly `b12977`) ↔ llamaj.cpp `2.13.1`
 (`Dockerfile.llama-cuda`, `install.sh`).
 
 **Java reads zero entries from openssl cert-only PKCS12 bundles.** `openssl pkcs12
