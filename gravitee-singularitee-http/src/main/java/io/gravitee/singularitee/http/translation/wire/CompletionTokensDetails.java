@@ -18,10 +18,11 @@ package io.gravitee.singularitee.http.translation.wire;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * {@code completion_tokens_details}: always written, all buckets explicit.
+ * Breakdown of the generated tokens, written as {@code completion_tokens_details} (Chat) and
+ * {@code output_tokens_details} (Responses): always written, all buckets explicit.
  * {@code completion_tokens = answer + reasoning + tool}; {@code reasoning_tokens} follows
  * the OpenAI field name, {@code answer_tokens}/{@code tool_tokens} are explicit extensions
- * so the breakdown always sums to {@code completion_tokens}.
+ * so the breakdown always sums to the total.
  */
 public record CompletionTokensDetails(
   @JsonProperty("answer_tokens") int answerTokens,

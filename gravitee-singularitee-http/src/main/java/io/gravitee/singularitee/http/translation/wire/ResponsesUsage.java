@@ -17,13 +17,24 @@ package io.gravitee.singularitee.http.translation.wire;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** Responses-API {@code usage} block ({@code input/output/total_tokens}). */
+/**
+ * Responses-API {@code usage} block: {@code input/output/total_tokens}, each side with its
+ * detail object. Both are always written, zeros included, as the Responses shape requires.
+ */
 public record ResponsesUsage(
   @JsonProperty("input_tokens") int inputTokens,
+  @JsonProperty("input_tokens_details") InputTokensDetails inputTokensDetails,
   @JsonProperty("output_tokens") int outputTokens,
+  @JsonProperty("output_tokens_details") CompletionTokensDetails outputTokensDetails,
   @JsonProperty("total_tokens") int totalTokens
 ) {
-  public ResponsesUsage(int prompt, int completion) {
-    this(prompt, completion, prompt + completion);
+  public ResponsesUsage(int prompt, int completion, Integer reasoning, Integer tool) {
+    this(
+      prompt,
+      InputTokensDetails.NOT_REPORTED,
+      completion,
+      new CompletionTokensDetails(completion, reasoning, tool),
+      prompt + completion
+    );
   }
 }

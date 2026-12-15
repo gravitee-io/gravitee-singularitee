@@ -775,9 +775,26 @@ components:
                   status: { type: string, const: completed }
         usage:
           type: object
+          description: Both detail objects are always present, zeros included.
           properties:
             input_tokens: { type: integer }
+            input_tokens_details:
+              type: object
+              properties:
+                cached_tokens:
+                  type: integer
+                  const: 0
+                  description: Prompt cache reuse is not reported.
             output_tokens: { type: integer }
+            output_tokens_details:
+              type: object
+              description: |
+                Breakdown of `output_tokens`; the three counts sum to it.
+                `answer_tokens` and `tool_tokens` are extensions.
+              properties:
+                answer_tokens: { type: integer }
+                reasoning_tokens: { type: integer }
+                tool_tokens: { type: integer }
             total_tokens: { type: integer }
 
     ResponsesStreamEvent:

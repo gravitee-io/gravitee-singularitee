@@ -185,6 +185,11 @@ renamed with `http.events.progress-type`) from pipelines with a `todo` step (see
 `name`, `schema` and `strict` flattened on the format object (no nested `json_schema`). The same
 cases are refused, with `param` `text.format`.
 
+`usage` is `input_tokens`, `output_tokens` and `total_tokens`, each side with its detail object,
+always present: `input_tokens_details.cached_tokens` (always `0`, prompt cache reuse is not
+reported) and `output_tokens_details`, whose `answer_tokens`, `reasoning_tokens` and
+`tool_tokens` sum to `output_tokens` (`answer_tokens` and `tool_tokens` are extensions).
+
 ```bash
 curl -N localhost:8080/v1/responses \
   -H 'Authorization: Bearer sk-local-changeme' -H 'content-type: application/json' \
