@@ -142,7 +142,8 @@ paths:
         `response.reasoning_summary_text.done`, `response.content_part.added`,
         `response.content_part.done`, `response.output_text.delta`,
         `response.output_text.done`, `response.function_call_arguments.done`,
-        `response.completed`, `response.failed`. No `[DONE]` sentinel is emitted.
+        `response.completed`, `response.incomplete`, `response.failed`. No `[DONE]`
+        sentinel is emitted.
 
         Pipelines with a `todo` step also interleave `gravitee.progress` events
         (vendor extension, see `GraviteeProgressEvent`) carrying the live plan
@@ -167,10 +168,12 @@ paths:
       responses:
         "200":
           description: |
-            Non-streaming: a `response` object with `status: completed`, or
-            `status: failed` with an `error` object (guard block, unknown
-            `previous_response_id`). Streaming: typed `response.*` SSE events;
-            `response.completed` or `response.failed` embeds the full response object.
+            Non-streaming: a `response` object with `status: completed`,
+            `status: incomplete` with `incomplete_details` (generation cut by the
+            token limit), or `status: failed` with an `error` object (guard block,
+            unknown `previous_response_id`). Streaming: typed `response.*` SSE events;
+            `response.completed`, `response.incomplete` or `response.failed` embeds the
+            full response object.
           content:
             application/json:
               schema:
@@ -715,9 +718,16 @@ components:
       properties:
         id: { type: string, description: "`resp_<hex>` (pipeline) or `resp-<created>` (direct model)." }
         object: { type: string, const: response }
-        status: { type: string, enum: [completed, failed] }
+        status: { type: string, enum: [completed, incomplete, failed] }
         created_at: { type: integer }
         model: { type: string }
+        incomplete_details:
+          type: object
+          description: |
+            Only when `status` is `incomplete`: the generation was cut by the token
+            limit. The message item it ended in is `incomplete` too.
+          properties:
+            reason: { type: string, const: max_output_tokens }
         error:
           type: object
           description: Only when `status` is `failed`.
@@ -775,8 +785,8 @@ components:
       description: |
         Typed SSE event. `type` is one of the `response.*` events listed on the
         operation, or `gravitee.progress` (see `GraviteeProgressEvent`).
-        `response.completed` and `response.failed` embed the full response object
-        under `response`. Delta events carry `item_id`, `output_index`,
+        `response.completed`, `response.incomplete` and `response.failed` embed the
+        full response object under `response`. Delta events carry `item_id`, `output_index`,
         `content_index` or `summary_index`, and `delta` or `text`.
       required: [type, sequence_number]
       properties:

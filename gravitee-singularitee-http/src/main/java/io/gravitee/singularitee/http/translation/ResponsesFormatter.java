@@ -15,6 +15,7 @@
  */
 package io.gravitee.singularitee.http.translation;
 
+import static io.gravitee.singularitee.http.translation.ResponsesEventFactory.COMPLETED;
 import static io.gravitee.singularitee.http.translation.ResponsesEventFactory.closeReasoning;
 import static io.gravitee.singularitee.http.translation.ResponsesEventFactory.contentPartEvent;
 import static io.gravitee.singularitee.http.translation.ResponsesEventFactory.emitBufferedTextItem;
@@ -30,6 +31,9 @@ import static io.gravitee.singularitee.http.translation.ResponsesEventFactory.re
 import static io.gravitee.singularitee.http.translation.ResponsesEventFactory.responsesEvent;
 import static io.gravitee.singularitee.http.translation.ResponsesEventFactory.responsesMessageItem;
 import static io.gravitee.singularitee.http.translation.ResponsesEventFactory.responsesObject;
+import static io.gravitee.singularitee.http.translation.ResponsesEventFactory.terminalResponseObject;
+import static io.gravitee.singularitee.http.translation.ResponsesEventFactory.terminalStatus;
+import static io.gravitee.singularitee.http.translation.ResponsesEventFactory.writeIncompleteDetails;
 import static io.gravitee.singularitee.http.translation.ToolCallResolver.contentWithToolFallback;
 import static io.gravitee.singularitee.http.translation.ToolCallResolver.isToolCandidate;
 import static io.gravitee.singularitee.http.translation.ToolCallResolver.narrationText;
@@ -78,8 +82,9 @@ public final class ResponsesFormatter {
    * </pre>
    *
    * <p>The Responses protocol terminates on {@code response.completed}; there is <strong>no</strong>
-   * {@code [DONE]} sentinel (that is a Chat Completions convention). {@code created_at} is a Unix
-   * timestamp in seconds.
+   * {@code [DONE]} sentinel (that is a Chat Completions convention). A generation cut by the token
+   * limit terminates on {@code response.incomplete} instead, its message item closed as
+   * {@code incomplete}. {@code created_at} is a Unix timestamp in seconds.
    *
    * @param responseIdOverride stable response id (stored-conversation continuation); {@code null}
    *     derives one from the epoch
@@ -191,6 +196,7 @@ public final class ResponsesFormatter {
         if (reasoningOpen.get() && reasoningClosed.compareAndSet(false, true)) {
           closeReasoning(events, seq, reasoningId, reasoning.toString());
         }
+        String status = terminalStatus(token.finishReason());
         if (contentOpen.get()) {
           String full = content.toString();
           events.add(outputTextDoneEvent(seq, msgId, msgIndex.get(), full));
@@ -202,21 +208,21 @@ public final class ResponsesFormatter {
               "response.output_item.done",
               seq,
               msgIndex.get(),
-              responsesMessageItem(msgId, "completed", full)
+              responsesMessageItem(msgId, status, full)
             )
           );
         }
 
-        ObjectNode completed = responsesObject(responseId, "completed", created, modelName);
-        ArrayNode output = completed.putArray("output");
+        ObjectNode terminal = terminalResponseObject(responseId, status, created, modelName);
+        ArrayNode output = terminal.putArray("output");
         if (reasoningOpen.get()) {
           output.add(reasoningItem(reasoningId, reasoning.toString()));
         }
         if (contentOpen.get()) {
-          output.add(responsesMessageItem(msgId, "completed", content.toString()));
+          output.add(responsesMessageItem(msgId, status, content.toString()));
         }
-        writeResponsesUsage(completed, token.promptTokens(), token.completionTokens());
-        events.add(responsesEvent("response.completed", seq, completed));
+        writeResponsesUsage(terminal, token.promptTokens(), token.completionTokens());
+        events.add(responsesEvent("response." + status, seq, terminal));
         return Flowable.fromIterable(events);
       }
 
@@ -428,12 +434,13 @@ public final class ResponsesFormatter {
     List<ParsedToolCall> toolCalls = isToolCandidate(accumulator)
       ? resolveToolCalls(accumulator, toolParameterSchemas)
       : List.of();
+    String status = terminalStatus(accumulator.finishReason());
 
     if (isToolCandidate(accumulator)) {
       if (!toolCalls.isEmpty()) {
         String narration = narrationText(accumulator, toolCalls);
         if (narration != null) {
-          emitBufferedTextItem(events, seq, created, narration, itemBase);
+          emitBufferedTextItem(events, seq, created, narration, itemBase, COMPLETED);
         }
         // The narration message item occupies the next index; the calls
         // shift up so SDK item state machines never collide on an index.
@@ -470,26 +477,34 @@ public final class ResponsesFormatter {
           );
         }
       } else {
-        emitBufferedTextItem(events, seq, created, contentWithToolFallback(accumulator), itemBase);
+        emitBufferedTextItem(
+          events,
+          seq,
+          created,
+          contentWithToolFallback(accumulator),
+          itemBase,
+          status
+        );
       }
     } else {
       if (!accumulator.content().isEmpty()) {
-        emitBufferedTextItem(events, seq, created, accumulator.content(), itemBase);
+        emitBufferedTextItem(events, seq, created, accumulator.content(), itemBase, status);
       }
     }
 
-    // response.completed embeds the assembled output (no [DONE]; that is a Chat convention).
-    ObjectNode completed = responsesObject(responseId, "completed", created, modelName);
-    ArrayNode output = completed.putArray("output");
-    buildOutputItems(output, accumulator, toolCalls, created);
-    writeResponsesUsage(completed, accumulator.promptTokens(), accumulator.completionTokens());
-    events.add(responsesEvent("response.completed", seq, completed));
+    // The terminal event embeds the assembled output (no [DONE]; that is a Chat convention).
+    ObjectNode terminal = terminalResponseObject(responseId, status, created, modelName);
+    ArrayNode output = terminal.putArray("output");
+    buildOutputItems(output, accumulator, toolCalls, created, status);
+    writeResponsesUsage(terminal, accumulator.promptTokens(), accumulator.completionTokens());
+    events.add(responsesEvent("response." + status, seq, terminal));
     return Flowable.fromIterable(events);
   }
 
   /**
    * Builds a non-streaming OpenAI Responses API response: a {@code "response"} object with
-   * {@code output} items and {@code usage} input/output token counts.
+   * {@code output} items and {@code usage} input/output token counts. A generation cut by the
+   * token limit is {@code incomplete}, with {@code incomplete_details}.
    *
    * @param responseIdOverride stable response id (stored-conversation continuation); {@code null}
    *     derives one from the epoch
@@ -523,13 +538,15 @@ public final class ResponsesFormatter {
       ResponsesEventFactory.writeFailure(response, accumulator.guardMessage());
       return response;
     }
-    response.put("status", "completed");
+    String status = terminalStatus(accumulator.finishReason());
+    response.put("status", status);
+    writeIncompleteDetails(response, status);
 
     ArrayNode output = response.putArray("output");
     List<ParsedToolCall> toolCalls = isToolCandidate(accumulator)
       ? resolveToolCalls(accumulator, toolParameterSchemas)
       : List.of();
-    buildOutputItems(output, accumulator, toolCalls, created);
+    buildOutputItems(output, accumulator, toolCalls, created, status);
     writeResponsesUsage(response, accumulator.promptTokens(), accumulator.completionTokens());
     return response;
   }
@@ -537,13 +554,15 @@ public final class ResponsesFormatter {
   /**
    * Assembles the final {@code output} array shared by the buffered-stream and non-streaming
    * paths: reasoning item, then narration followed by function_call items (or the fail-open
-   * text), or the plain content message.
+   * text), or the plain content message. {@code status} is the response's: it marks the message
+   * the generation ended in, while narration and calls that parsed are whole.
    */
   private static void buildOutputItems(
     ArrayNode output,
     SequenceAccumulator accumulator,
     List<ParsedToolCall> toolCalls,
-    long created
+    long created,
+    String status
   ) {
     if (!accumulator.reasoning().isEmpty()) {
       output.add(reasoningItem("rs-" + created, accumulator.reasoning()));
@@ -553,16 +572,16 @@ public final class ResponsesFormatter {
       if (!toolCalls.isEmpty()) {
         String narration = narrationText(accumulator, toolCalls);
         if (narration != null) {
-          output.add(responsesMessageItem(msgId, "completed", narration));
+          output.add(responsesMessageItem(msgId, COMPLETED, narration));
         }
         for (ParsedToolCall tc : toolCalls) {
-          output.add(functionCallItem(tc, "completed"));
+          output.add(functionCallItem(tc, COMPLETED));
         }
       } else {
-        output.add(responsesMessageItem(msgId, "completed", contentWithToolFallback(accumulator)));
+        output.add(responsesMessageItem(msgId, status, contentWithToolFallback(accumulator)));
       }
     } else {
-      output.add(responsesMessageItem(msgId, "completed", accumulator.content()));
+      output.add(responsesMessageItem(msgId, status, accumulator.content()));
     }
   }
 

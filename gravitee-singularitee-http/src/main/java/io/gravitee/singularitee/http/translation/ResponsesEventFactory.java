@@ -32,6 +32,34 @@ final class ResponsesEventFactory {
 
   private ResponsesEventFactory() {}
 
+  static final String COMPLETED = "completed";
+  static final String INCOMPLETE = "incomplete";
+
+  /**
+   * Status of a response that ended without failing: {@code incomplete} when the token limit
+   * cut the generation short, {@code completed} otherwise.
+   */
+  static String terminalStatus(String finishReason) {
+    return "length".equals(finishReason) ? INCOMPLETE : COMPLETED;
+  }
+
+  /**
+   * A terminal response object for a status from {@link #terminalStatus}; caller adds output
+   * and usage.
+   */
+  static ObjectNode terminalResponseObject(String id, String status, long created, String model) {
+    ObjectNode r = responsesObject(id, status, created, model);
+    writeIncompleteDetails(r, status);
+    return r;
+  }
+
+  /** Names the token limit as the reason on an {@code incomplete} response; no-op otherwise. */
+  static void writeIncompleteDetails(ObjectNode response, String status) {
+    if (INCOMPLETE.equals(status)) {
+      response.putObject("incomplete_details").put("reason", "max_output_tokens");
+    }
+  }
+
   /**
    * Renders a {@code RESPONSE_EVENT_TYPE_PROGRESS} update as a gravitee-namespaced
    * Responses-API event: {@code {"type":"gravitee.progress","sequence_number":n,
@@ -280,14 +308,15 @@ final class ResponsesEventFactory {
    * output_item.added -> content_part.added -> output_text.delta ->
    * output_text.done -> content_part.done -> output_item.done. Stock Responses
    * SDKs assemble the response from these item events and render nothing for a
-   * bare output_text.delta.
+   * bare output_text.delta. {@code status} is the one the item closes with.
    */
   static void emitBufferedTextItem(
     List<ServerEvent> events,
     AtomicLong seq,
     long created,
     String text,
-    int outputIndex
+    int outputIndex,
+    String status
   ) {
     String msgId = "msg-" + created;
     events.add(
@@ -307,7 +336,7 @@ final class ResponsesEventFactory {
         "response.output_item.done",
         seq,
         outputIndex,
-        responsesMessageItem(msgId, "completed", text)
+        responsesMessageItem(msgId, status, text)
       )
     );
   }
