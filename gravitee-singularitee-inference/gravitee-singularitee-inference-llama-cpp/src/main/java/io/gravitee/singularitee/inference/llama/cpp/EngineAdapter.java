@@ -59,6 +59,13 @@ public class EngineAdapter
   private final BatchIterator iterator;
 
   /**
+   * Whether the iterator had nothing left to step the last time it was asked: every conversation
+   * it held has finished or been dropped. Cleared when a conversation is added. Read and written
+   * under the batch engine's lock.
+   */
+  private boolean drained;
+
+  /**
    * Registers compute backends, runs the memory pre-flight check and loads the model.
    *
    * @throws InsufficientVramException when the policy is {@code FAIL} and the estimate does not fit
@@ -147,6 +154,7 @@ public class EngineAdapter
     );
     // Add the state to the iterator so it can be processed
     iterator.addState(state);
+    drained = false;
     return state;
   }
 
@@ -207,7 +215,8 @@ public class EngineAdapter
 
   @Override
   public Optional<EngineOutput<String, ConversationState>> processNextBatch() {
-    if (!iterator.hasNext()) {
+    drained = !iterator.hasNext();
+    if (drained) {
       return Optional.empty();
     }
 
@@ -216,14 +225,18 @@ public class EngineAdapter
   }
 
   /**
-   * A failed {@code llama_decode} marks every conversation finished and clears the
-   * iterator's state map, so "nothing unfinished left" while the engine still tracks
-   * sequences means the two sides have desynchronised. Prefilling sequences carry no
-   * finish reason and still count as active, so a slow first token is not a stall.
+   * The iterator only runs out of work once every conversation it holds has finished or been
+   * dropped, and a failed {@code llama_decode} drops them all without finishing them. So "nothing
+   * left to step" while the engine still tracks sequences means the two sides have
+   * desynchronised.
+   *
+   * <p>A finish reason is no sign of that: one is set as a marker, when the first tool call
+   * closes, on a conversation that goes on generating (see {@link #getFinishReason}). A
+   * prefilling sequence is stepped like any other, so a slow first token is not a stall.
    */
   @Override
   public boolean hasStalled() {
-    return !iterator.hasActiveConversations();
+    return drained;
   }
 
   @Override

@@ -1,0 +1,33 @@
+# A model that answers one request at a time, behind a step that reads tool-call markers. One
+# sequence on purpose: with a second one generating, the batch never looks idle, and a reply that
+# goes on after its first tool call is not at risk of being taken for a stalled backend.
+workspace:
+  name: e2e-tool-call-continuation-llamacpp
+
+  models:
+    - id: llm
+      name: Qwen/Qwen3-0.6B-GGUF
+      type: llama_cpp
+      visible: false
+      memory_check: disabled
+      llama_cpp:
+        path: Qwen3-0.6B-Q8_0.gguf
+        n_ctx: 4096
+        n_seq_max: 1
+        n_gpu_layers: 999
+
+  pipelines:
+    - id: agent
+      entry: generate
+      steps:
+        - id: generate
+          type: infer
+          role: output
+          config:
+            model_id: llm
+            output_field: generate.output
+            context:
+              enable_thinking: false
+            tags:
+              tool_open: "<tool_call>"
+              tool_close: "</tool_call>"
