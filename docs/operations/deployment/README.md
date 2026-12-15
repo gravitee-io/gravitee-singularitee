@@ -171,13 +171,9 @@ Every image exposes `9090`. Publish `8080` as well when `GRAVITEE_HTTP_ENABLED=t
 
 ### vLLM on Apple Silicon (development only)
 
-`vllm-metal` is a plugin over the CPU core. The server adjusts two of its defaults before
-the interpreter starts:
-
-| Setting | Server behaviour | Reason |
-| --- | --- | --- |
-| `VLLM_METAL_USE_PAGED_ATTENTION` | forced to `0` unless the workspace enables LoRA | The paged runtime loses cached request state and decodes placeholder tokens until the window fills. LoRA adapters are only served from the paged path. |
-| `enable_prefix_caching` | off on Metal unless the workspace sets `true` | Same runtime, same desync. |
+`vllm-metal` is a plugin over the CPU core. The server turns `enable_prefix_caching` off on
+Metal unless the workspace sets it to `true`: the plugin's paged-attention runtime loses the
+state of cached requests and decodes placeholder tokens until the window fills.
 
 Two sizing rules follow from unified memory, both fatal at startup:
 

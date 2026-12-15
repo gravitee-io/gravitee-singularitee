@@ -171,16 +171,7 @@ public class EngineAdapter
     // vllm-metal's paged-attention runtime loses the RequestState for cached
     // requests and answers every decode step with placeholder token id 0, so
     // generation produces nothing until the window fills. On Metal an unconfigured
-    // workspace gets it turned off before the interpreter starts; an explicit value
-    // always wins. LoRA is the exception: that backend serves LoRA only from the
-    // paged path (LLMEngine.from_engine_args: LoRA on Metal requires paged attention).
-    //
-    // This is a policy choice, so it lives here rather than in vLLM4j, which must
-    // stay usable by callers that need LoRA.
-    if (PlatformResolver.backend() == VllmBackend.METAL && !config.enableLora()) {
-      PythonRuntime.setEnv("VLLM_METAL_USE_PAGED_ATTENTION", "0");
-    }
-
+    // workspace gets prefix caching turned off; an explicit value always wins.
     if (config.enablePrefixCaching() != null) {
       builder.enablePrefixCaching(config.enablePrefixCaching());
     } else if (PlatformResolver.backend() == VllmBackend.METAL) {
