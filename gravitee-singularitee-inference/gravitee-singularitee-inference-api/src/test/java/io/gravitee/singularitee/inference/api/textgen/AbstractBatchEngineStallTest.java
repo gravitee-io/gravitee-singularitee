@@ -20,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.gravitee.singularitee.inference.api.EngineAdapter;
 import java.util.List;
 import java.util.Optional;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -37,8 +39,13 @@ import org.junit.jupiter.api.Test;
  * <p>{@link EngineAdapter#hasStalled()} lets an adapter distinguish the two, so the engine
  * fails the stranded callers with a terminal token (finish reason {@code "stalled"}; the
  * OpenAI-compatible surface maps it to {@code "stop"}) and releases their slots.
+ *
+ * <p>Releasing a slot that way wipes its KV, so the slot must stop advertising the prompt it held,
+ * and a request queued for a slot must take the one that was freed.
  */
 class AbstractBatchEngineStallTest {
+
+  private static final String SHARED_PROMPT = "system: be nice\nuser: hello";
 
   /** Bare generation request. */
   private record FakeRequest(String prompt) implements GenerationRequest {
@@ -131,6 +138,75 @@ class AbstractBatchEngineStallTest {
     public void shutdown() {}
   }
 
+  /**
+   * Adapter with a prompt cache whose backend dies once a sequence has produced its first token:
+   * the prompt is prefilled and published by then, as it is when a real decode fails mid-reply.
+   * Prompt chars are the token ids.
+   */
+  private static final class CachingStallingAdapter extends StallingAdapter {
+
+    record Creation(int slot, int reuse) {}
+
+    record Copy(int donor, int destination) {}
+
+    final List<Creation> creations = new CopyOnWriteArrayList<>();
+    final List<Copy> copies = new CopyOnWriteArrayList<>();
+    final List<Integer> wipedSlots = new CopyOnWriteArrayList<>();
+    private final Queue<Integer> awaitingFirstToken = new ConcurrentLinkedQueue<>();
+    /** While false the backend produces nothing, which leaves time to queue requests. */
+    volatile boolean producing = true;
+
+    @Override
+    public Object createSequenceState(int internalId, FakeRequest request) {
+      return createSequenceState(internalId, request, 0);
+    }
+
+    @Override
+    public Object createSequenceState(int internalId, FakeRequest request, int reuse) {
+      creations.add(new Creation(internalId, reuse));
+      awaitingFirstToken.add(internalId);
+      return tokenizePrompt(request);
+    }
+
+    @Override
+    public int[] tokenizePrompt(FakeRequest request) {
+      return request.prompt().chars().toArray();
+    }
+
+    @Override
+    public int[] committedTokens(Object state) {
+      return (int[]) state;
+    }
+
+    @Override
+    public int copyKvPrefix(int donorSlot, int destSlot, int prefixTokens, int promptTokens) {
+      copies.add(new Copy(donorSlot, destSlot));
+      return Math.min(prefixTokens, promptTokens - 1);
+    }
+
+    @Override
+    public Optional<EngineOutput<String, Object>> processNextBatch() {
+      Integer slot = producing ? awaitingFirstToken.poll() : null;
+      if (slot == null) {
+        return Optional.empty();
+      }
+      stalled.set(true);
+      return Optional.of(new EngineOutput<>(slot, "tok"));
+    }
+
+    @Override
+    public void removeSequence(int internalId) {
+      removeSequence(internalId, false);
+    }
+
+    @Override
+    public void removeSequence(int internalId, boolean keepKv) {
+      if (!keepKv) {
+        wipedSlots.add(internalId);
+      }
+    }
+  }
+
   /** Concrete engine over the stalling adapter. */
   private static final class TestEngine
     extends AbstractBatchEngine<Void, FakeRequest, String, Object> {
@@ -208,6 +284,102 @@ class AbstractBatchEngineStallTest {
         2,
         3
       );
+    } finally {
+      engine.close();
+    }
+  }
+
+  @Test
+  void a_stalled_sequence_leaves_no_prefix_to_reuse() throws Exception {
+    // The stall path wipes the sequence's KV. A slot still advertising the prompt it held would
+    // make the next request skip a prefix that is no longer resident and decode its tail alone.
+    var adapter = new CachingStallingAdapter();
+    var engine = new TestEngine(BatchEngineConfig.of(1).withPromptCache(true, 4), adapter);
+    var stalledFinal = new CountDownLatch(1);
+    engine.start(token -> {
+      if ("stalled".equals(token.finishReason())) {
+        stalledFinal.countDown();
+      }
+    });
+
+    try {
+      engine.addSequence(1, new FakeRequest(SHARED_PROMPT));
+      assertThat(stalledFinal.await(5, TimeUnit.SECONDS))
+        .as("the sequence is failed as stalled")
+        .isTrue();
+      assertThat(adapter.wipedSlots).containsExactly(0);
+
+      adapter.stalled.set(false);
+      engine.addSequence(2, new FakeRequest(SHARED_PROMPT));
+
+      assertThat(adapter.creations).hasSize(2);
+      assertThat(adapter.creations.get(1))
+        .as("the same prompt again starts cold on the wiped slot")
+        .isEqualTo(new CachingStallingAdapter.Creation(0, 0));
+    } finally {
+      engine.close();
+    }
+  }
+
+  @Test
+  void a_stalled_slot_does_not_donate_its_prefix() throws Exception {
+    // With a second slot free, a slot left advertising its prompt would be picked as a donor and
+    // its wiped KV shared onto the other one.
+    var adapter = new CachingStallingAdapter();
+    var engine = new TestEngine(BatchEngineConfig.of(2).withPromptCache(true, 4), adapter);
+    var stalledFinal = new CountDownLatch(1);
+    engine.start(token -> {
+      if ("stalled".equals(token.finishReason())) {
+        stalledFinal.countDown();
+      }
+    });
+
+    try {
+      engine.addSequence(1, new FakeRequest(SHARED_PROMPT));
+      assertThat(stalledFinal.await(5, TimeUnit.SECONDS))
+        .as("the sequence is failed as stalled")
+        .isTrue();
+
+      adapter.stalled.set(false);
+      engine.addSequence(2, new FakeRequest(SHARED_PROMPT));
+
+      assertThat(adapter.copies).as("nothing is shared from the wiped slot").isEmpty();
+      assertThat(adapter.creations).hasSize(2);
+      assertThat(adapter.creations.get(1).reuse()).isZero();
+    } finally {
+      engine.close();
+    }
+  }
+
+  @Test
+  void a_request_queued_behind_a_stalled_sequence_is_started() throws Exception {
+    // Failing the stalled sequences frees their slots. A request waiting for one must take it, as
+    // it does when a sequence finishes or is cancelled: left queued, it is only started when some
+    // later request ends, or never.
+    var adapter = new CachingStallingAdapter();
+    var engine = new TestEngine(BatchEngineConfig.of(1), adapter);
+    var finals = new CopyOnWriteArrayList<Integer>();
+    var bothFinal = new CountDownLatch(2);
+    engine.start(token -> {
+      if (token.isFinal()) {
+        finals.add(token.seqId());
+        bothFinal.countDown();
+      }
+    });
+
+    try {
+      adapter.producing = false;
+      engine.addSequence(1, new FakeRequest("running"));
+      engine.addSequence(2, new FakeRequest("queued"));
+      assertThat(adapter.creations).as("one slot: the second request waits").hasSize(1);
+
+      adapter.producing = true;
+
+      assertThat(bothFinal.await(5, TimeUnit.SECONDS))
+        .as("the queued request is started on the freed slot and gets its own final token")
+        .isTrue();
+      assertThat(finals).containsExactly(1, 2);
+      assertThat(adapter.creations).hasSize(2);
     } finally {
       engine.close();
     }
