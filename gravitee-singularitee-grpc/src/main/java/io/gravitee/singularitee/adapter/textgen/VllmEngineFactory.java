@@ -140,7 +140,6 @@ public final class VllmEngineFactory implements ModelEngineFactory {
       cfg.enforceEager(),
       cfg.trustRemoteCode(),
       cfg.quantization().isEmpty() ? null : cfg.quantization(),
-      0.0,
       cfg.seed() > 0 ? cfg.seed() : null,
       cfg.enablePrefixCaching(),
       cfg.enableChunkedPrefill(),

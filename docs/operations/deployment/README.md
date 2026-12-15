@@ -46,7 +46,7 @@ This page is the reference for the images. Two companion pages walk through them
 | `Dockerfile.llamacpp-cuda` | llama.cpp | `nvidia/cuda:<v>-cudnn-runtime-ubuntu<v>` plus the libs from `LLAMA_LIBS_IMAGE` | `-Pcuda,dist-llama` | `llama_cpp`, `llama_cpp_embedding`, `llama_cpp_reranker`, `llama_cpp_decision` |
 | `Dockerfile.llamacpp-cuda` with `-Pcuda,dist-llama-onnx` | llama.cpp + ONNX Runtime, GLiNER | same image | `-Pcuda,dist-llama-onnx` | llama.cpp types plus `onnx_*`, `gliner_classifier`, `gliner_ner`, `gliner_decision` on the CUDA execution provider (one image for an LLM + guardrails) |
 | `Dockerfile.llama-cuda` | builder only | `nvidia/cuda:<v>-devel-ubuntu<v>` | none | compiles llama.cpp with `GGML_CUDA` into `/llama-libs` and gliner4j's `libggml-deberta` plugin into `/llama-libs/plugins` (`GLINER4J_REF`); consumed by the line above |
-| `Dockerfile.vllm-cuda` | vLLM | `vllm/vllm-openai:v0.31.0-cu129` | `-Pdist-vllm` | `vllm`, `vllm_decision` |
+| `Dockerfile.vllm-cuda` | vLLM | `vllm/vllm-openai:v0.34.0` | `-Pdist-vllm` | `vllm`, `vllm_decision` |
 
 ## Key types
 
@@ -148,7 +148,7 @@ workspace:
 | `GLINER4J_REPO` | `https://github.com/gravitee-io/GLiNER4j.git` | `llama-cuda` | Repository the `libggml-deberta` plugin is built from. |
 | `GLINER4J_REF` | `main` | `llama-cuda` | Branch, tag or commit of `GLINER4J_REPO` to build. |
 | `CUDA_ARCHITECTURES` | `70-real;...;121-real;90-virtual` | `llama-cuda` | Target GPU architectures. Trim to the cards you deploy for a faster build. |
-| `VLLM_IMAGE` | `vllm/vllm-openai:v0.31.0-cu129` | `vllm-cuda` | Base image. Keep its vLLM version equal to `scripts/setup-venv.sh`'s `VLLM_VERSION`. The `cu129` tag runs on driver r525+; the default CUDA 13 tags need r580+. |
+| `VLLM_IMAGE` | `vllm/vllm-openai:v0.34.0` | `vllm-cuda` | Base image. Keep its vLLM version equal to `scripts/setup-venv.sh`'s `VLLM_VERSION`. It is a CUDA 13 build: the host needs NVIDIA driver r580+. |
 | `SR_RUNTIME_REF` | `de4b2f2c63fcc662f62766f9c5922c4d5d4efed3` | `vllm-cuda` | `vllm-srun` commit `vllm_decision` runs on. Keep it equal to `scripts/setup-venv.sh`'s. |
 | `BAKE_MODEL` | unset | `vllm-cuda` | HuggingFace repo to download into the image. |
 | `BAKE_WORKSPACE` | unset | `vllm-cuda` | Path under `examples/` copied to `${GRAVITEEIO_HOME}/workspace.yaml` and used when `GRAVITEE_AI_WORKSPACE_PATH` is unset. |
@@ -194,7 +194,7 @@ llama.cpp twin is several times faster on the same machine.
 - Weights are not in the images (unless `BAKE_MODEL` is set). They download on first boot into `GRAVITEE_AI_MODELS_PATH`; persist that directory.
 - Each image serves only its own engine. A workspace naming another engine's type is refused at load with `Unsupported model type: <MODEL_TYPE_X>`.
 - Keep `LLAMACPP_VERSION` and the llamaj.cpp dependency in lockstep (`v1.1.1` with `2.13.1`). The FFM bindings are ABI-specific; a mismatch is a runtime `NoSuchMethodError`. `docker/cuda/README.md` shows how to read the pinned build out of the llamaj.cpp jar.
-- Keep `VLLM_IMAGE` and `scripts/setup-venv.sh`'s `VLLM_VERSION` equal (`0.31.0`), and `SR_RUNTIME_REF` equal in both (the `vllm-srun` commit `vllm_decision` runs on). vLLM4j is compiled against one vLLM Python API and fails at model load, not at build, when they drift.
+- Keep `VLLM_IMAGE` and `scripts/setup-venv.sh`'s `VLLM_VERSION` equal (`0.34.0`), and `SR_RUNTIME_REF` equal in both (the `vllm-srun` commit `vllm_decision` runs on). vLLM4j is compiled against one vLLM Python API and fails at model load, not at build, when they drift.
 - Images run as `graviteeio` with the install read-only to it: code, plugins, native libraries and scripts are owned by root, and only `logs/`, `models/`, `plugins/.work` (re-extracted on every start) and `HOME` (`/home/graviteeio` on the CUDA images, for kernel and Python caches) are writable, owned by `graviteeio` and group `root` so an arbitrary runtime uid in group `root` works too. Mounted volumes for `models/` must be writable by that uid; otherwise the CUDA entrypoint falls back to a private, non-persistent temporary directory.
 - The management API keeps a default `admin:adminadmin` and binds to `localhost`; a non-loopback `services.core.http.host` with that password logs a warning at startup. Set `services.core.http.authentication.users.admin` before exposing it.
 - Ports bind before models load. `/health` answers `200` while calls return `UNAVAILABLE` or `503`; make the readiness probe poll `/v1/models` or `ListModels` and size its timeout for a first download.

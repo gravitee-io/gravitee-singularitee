@@ -401,7 +401,7 @@ GPU-only ONNX Runtime behind that fails on macOS. Rebuild before testing.
 the per-engine images; local development wants the default.
 
 **Keep the venv's vLLM version in step with the image.** `scripts/setup-venv.sh` pins vLLM
-`0.31.0` (vLLM4j `0.7.0`), matching `Dockerfile.vllm-cuda`'s `VLLM_IMAGE`; vLLM4j is compiled
+`0.34.0` (vLLM4j `0.8.0`), matching `Dockerfile.vllm-cuda`'s `VLLM_IMAGE`; vLLM4j is compiled
 against a specific vLLM Python API, so a drifting venv fails at model load rather than at build.
 `vllm_decision` also needs `vllm-srun` (`setup-venv.sh -r`), pinned by `SR_RUNTIME_REF` in both
 the script and the Dockerfile. See [Engines](#engines-llamacpp-is-the-default) for the setup itself.

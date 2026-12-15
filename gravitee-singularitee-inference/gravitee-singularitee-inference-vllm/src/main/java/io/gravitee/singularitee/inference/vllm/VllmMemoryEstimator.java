@@ -69,8 +69,8 @@ public final class VllmMemoryEstimator {
   private VllmMemoryEstimator() {}
 
   /**
-   * Default GPU memory utilization when the user has not configured one.
-   * Matches vLLM's own default of 90 %.
+   * GPU memory utilization assumed when the configuration names none. An approximation:
+   * vLLM's own default depends on the backend and on how it sizes the KV cache.
    */
   private static final double DEFAULT_GPU_MEMORY_UTILIZATION = 0.9;
 
