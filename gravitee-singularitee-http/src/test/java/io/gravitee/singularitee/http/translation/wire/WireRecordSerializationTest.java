@@ -60,9 +60,22 @@ class WireRecordSerializationTest {
   }
 
   @Test
-  void responsesUsageDerivesTotalTokens() throws Exception {
-    assertThat(json(new ResponsesUsage(3, 4))).isEqualTo(
-      "{\"input_tokens\":3,\"output_tokens\":4,\"total_tokens\":7}"
+  void responsesUsageDerivesTotalTokensAndWritesBothDetailObjects() throws Exception {
+    assertThat(json(new ResponsesUsage(3, 9, 4, 2))).isEqualTo(
+      "{\"input_tokens\":3,\"input_tokens_details\":{\"cached_tokens\":0}," +
+        "\"output_tokens\":9,\"output_tokens_details\":" +
+        "{\"answer_tokens\":3,\"reasoning_tokens\":4,\"tool_tokens\":2}," +
+        "\"total_tokens\":12}"
+    );
+  }
+
+  @Test
+  void responsesUsageWritesZeroedDetailsForNullBuckets() throws Exception {
+    assertThat(json(new ResponsesUsage(3, 4, null, null))).isEqualTo(
+      "{\"input_tokens\":3,\"input_tokens_details\":{\"cached_tokens\":0}," +
+        "\"output_tokens\":4,\"output_tokens_details\":" +
+        "{\"answer_tokens\":4,\"reasoning_tokens\":0,\"tool_tokens\":0}," +
+        "\"total_tokens\":7}"
     );
   }
 

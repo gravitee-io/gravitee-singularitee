@@ -221,7 +221,13 @@ public final class ResponsesFormatter {
         if (contentOpen.get()) {
           output.add(responsesMessageItem(msgId, status, content.toString()));
         }
-        writeResponsesUsage(terminal, token.promptTokens(), token.completionTokens());
+        writeResponsesUsage(
+          terminal,
+          token.promptTokens(),
+          token.completionTokens(),
+          token.reasoningTokens(),
+          token.toolTokens()
+        );
         events.add(responsesEvent("response." + status, seq, terminal));
         return Flowable.fromIterable(events);
       }
@@ -496,7 +502,7 @@ public final class ResponsesFormatter {
     ObjectNode terminal = terminalResponseObject(responseId, status, created, modelName);
     ArrayNode output = terminal.putArray("output");
     buildOutputItems(output, accumulator, toolCalls, created, status);
-    writeResponsesUsage(terminal, accumulator.promptTokens(), accumulator.completionTokens());
+    writeResponsesUsage(terminal, accumulator);
     events.add(responsesEvent("response." + status, seq, terminal));
     return Flowable.fromIterable(events);
   }
@@ -547,7 +553,7 @@ public final class ResponsesFormatter {
       ? resolveToolCalls(accumulator, toolParameterSchemas)
       : List.of();
     buildOutputItems(output, accumulator, toolCalls, created, status);
-    writeResponsesUsage(response, accumulator.promptTokens(), accumulator.completionTokens());
+    writeResponsesUsage(response, accumulator);
     return response;
   }
 
@@ -585,13 +591,28 @@ public final class ResponsesFormatter {
     }
   }
 
-  /** Writes the Responses-shaped {@code usage} block ({@code input/output/total_tokens}). */
+  private static void writeResponsesUsage(ObjectNode response, SequenceAccumulator accumulator) {
+    writeResponsesUsage(
+      response,
+      accumulator.promptTokens(),
+      accumulator.completionTokens(),
+      accumulator.reasoningTokens(),
+      accumulator.toolTokens()
+    );
+  }
+
+  /**
+   * Writes the Responses-shaped {@code usage} block: {@code input/output/total_tokens} and
+   * their detail objects. Null reasoning or tool counts are written as {@code 0}.
+   */
   private static void writeResponsesUsage(
     ObjectNode response,
     int promptTokens,
-    int completionTokens
+    int completionTokens,
+    Integer reasoningTokens,
+    Integer toolTokens
   ) {
-    var usage = new ResponsesUsage(promptTokens, completionTokens);
+    var usage = new ResponsesUsage(promptTokens, completionTokens, reasoningTokens, toolTokens);
     response.set("usage", OBJECT_MAPPER.get().valueToTree(usage));
   }
 }
