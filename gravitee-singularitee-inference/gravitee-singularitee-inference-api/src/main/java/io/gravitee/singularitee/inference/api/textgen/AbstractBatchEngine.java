@@ -243,11 +243,12 @@ public abstract class AbstractBatchEngine<CONFIG, REQUEST extends GenerationRequ
    * Fails every registered sequence after the backend reported it can no longer make
    * progress ({@link EngineAdapter#hasStalled()}).
    *
-   * <p>A decode failure takes down the whole batch. Cleanup mirrors the cancellation path,
-   * slots included, so the engine keeps serving. Finish reason is {@code "stalled"} so the
-   * truncation stays observable upstream; the OpenAI surface maps it onto {@code "stop"}
-   * (OpenAI defines no error value). Call under {@link #lock}; the caller emits the tokens
-   * after.
+   * <p>A decode failure takes down the whole batch. Cleanup mirrors the cancellation path, so the
+   * engine keeps serving: each slot is freed and queued sequences take them. Unlike a
+   * cancellation, nothing is kept for the prefix cache: the KV is wiped, so the slot goes cold.
+   * Finish reason is {@code "stalled"} so the truncation stays observable upstream; the OpenAI
+   * surface maps it onto {@code "stop"} (OpenAI defines no error value). Call under
+   * {@link #lock}; the caller emits the tokens after.
    */
   private void failAllSequences(List<InferenceToken<TOKEN>> out) {
     LOGGER.error(
@@ -269,36 +270,39 @@ public abstract class AbstractBatchEngine<CONFIG, REQUEST extends GenerationRequ
           e.getMessage()
         );
       }
-      if (state.finalSent) {
-        sequences.remove(state.conversationId);
-        externalToInternal.remove(state.externalId);
-        availableSlots.addLast(state.conversationId);
-        continue;
-      }
-      state.finalSent = true;
-      updateTokenCounts(state);
-      out.add(
-        new InferenceToken<>(
-          state.externalId,
-          null,
-          state.index,
-          true,
-          "stalled",
-          state.inputTokens,
-          state.outputTokens,
-          state.reasoningTokens,
-          state.toolTokens,
-          null
-        )
-      );
-      try {
-        adapter.cleanupSequenceState(state.engineState);
-      } catch (Exception e) {
-        LOGGER.error("Error cleaning up stalled sequence state: {}", e.getMessage());
+      if (!state.finalSent) {
+        state.finalSent = true;
+        updateTokenCounts(state);
+        out.add(
+          new InferenceToken<>(
+            state.externalId,
+            null,
+            state.index,
+            true,
+            "stalled",
+            state.inputTokens,
+            state.outputTokens,
+            state.reasoningTokens,
+            state.toolTokens,
+            null
+          )
+        );
+        try {
+          adapter.cleanupSequenceState(state.engineState);
+        } catch (Exception e) {
+          LOGGER.error("Error cleaning up stalled sequence state: {}", e.getMessage());
+        }
       }
       sequences.remove(state.conversationId);
       externalToInternal.remove(state.externalId);
-      availableSlots.addLast(state.conversationId);
+      // The KV is gone: a slot still advertising its prompt would have the next request skip a
+      // prefix that is no longer resident, or share it onto another slot.
+      returnSlot(state.conversationId);
+    }
+    if (engineConfig.enableAutoStart()) {
+      while (!pending.isEmpty() && !availableSlots.isEmpty()) {
+        startNextPending();
+      }
     }
   }
 
