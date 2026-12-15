@@ -100,6 +100,11 @@ with `finish_reason: "content_filter"` (guard block) or `"stop"`; the Responses 
 pipeline halted by a guard answers `200` with a `blocked` object: `/v1/systemone` with empty
 `answers`, `/v1/decisions` with one `refusal` answer per question.
 
+A generation cut by the token limit is not an error either: Chat and Completions end the choice
+with `finish_reason: "length"`; the Responses API returns `status: "incomplete"` with
+`incomplete_details.reason` `max_output_tokens`, closes the message item it ended in as
+`incomplete`, and ends a stream on `response.incomplete` in place of `response.completed`.
+
 **Streaming.** `stream: true` switches the response to `text/event-stream`. The stream opens
 with a `: stream-open` comment frame, then `data: <json>\n\n` frames. Chat Completions and
 Completions end with `data: [DONE]`; with `stream_options.include_usage` a final chunk with empty
@@ -379,7 +384,7 @@ BASE_URL=http://localhost:8080/v1 API_KEY=sk-local-changeme uv run --with reques
   refused with `unsupported_modality` until a decision backend reads images.
 - Structured output over HTTP is `text`, `json_object` and `json_schema` only; `choice`, `regex`
   and `grammar` are gRPC and workspace YAML only. A constrained generation cut by `max_tokens`
-  returns truncated text with `finish_reason: "length"`.
+  returns truncated text with `finish_reason: "length"` (`status: "incomplete"` on Responses).
 - `max_completion_tokens` is accepted by validation but `max_tokens` (or `max_output_tokens` on
   Responses) is the value applied.
 
