@@ -104,11 +104,14 @@ final class ResponsesEventFactory {
   }
 
   /**
-   * Maps a guard-failure message to the Responses error code. Stored-conversation misses have a
-   * dedicated code; everything else is a generic server error.
+   * The Responses error code of a failure: the one it names, else one derived from its message.
+   * Stored-conversation misses have a dedicated code; everything else is a generic server error.
    */
-  static String errorCode(String guardMessage) {
-    return guardMessage.startsWith("No stored response")
+  static String errorCode(String code, String message) {
+    if (code != null) {
+      return code;
+    }
+    return message.startsWith("No stored response")
       ? "previous_response_not_found"
       : "server_error";
   }
@@ -118,10 +121,10 @@ final class ResponsesEventFactory {
    * array (partial output produced before the failure) is preserved; otherwise an empty one is
    * added so the shape stays complete.
    */
-  static void writeFailure(ObjectNode response, String guardMessage) {
+  static void writeFailure(ObjectNode response, String code, String message) {
     ObjectNode error = response.putObject("error");
-    error.put("code", errorCode(guardMessage));
-    error.put("message", guardMessage);
+    error.put("code", errorCode(code, message));
+    error.put("message", message);
     if (!response.has("output")) {
       response.putArray("output");
     }
@@ -136,7 +139,8 @@ final class ResponsesEventFactory {
     String responseId,
     long created,
     String modelName,
-    String guardMessage,
+    String code,
+    String message,
     String reasoning,
     String content
   ) {
@@ -148,7 +152,7 @@ final class ResponsesEventFactory {
     if (content != null && !content.isEmpty()) {
       output.add(responsesMessageItem("msg-" + created, "incomplete", content));
     }
-    writeFailure(failed, guardMessage);
+    writeFailure(failed, code, message);
     return failed;
   }
 

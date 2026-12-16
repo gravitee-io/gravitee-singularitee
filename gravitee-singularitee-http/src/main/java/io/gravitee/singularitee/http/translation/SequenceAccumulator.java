@@ -31,6 +31,7 @@ public final class SequenceAccumulator {
   private final StringBuilder tool = new StringBuilder();
   private String finishReason = "stop";
   private String guardMessage;
+  private String errorCode;
   private int promptTokens;
   private int completionTokens;
   private int reasoningTokens;
@@ -63,6 +64,7 @@ public final class SequenceAccumulator {
     if (token.isFinal()) {
       finishReason = token.finishReason() == null ? "stop" : token.finishReason();
       guardMessage = token.guardMessage();
+      errorCode = token.errorCode();
       if (token.toolCalls() != null && !token.toolCalls().isEmpty()) {
         wireToolCalls = token.toolCalls();
       }
@@ -111,6 +113,11 @@ public final class SequenceAccumulator {
     return guardMessage;
   }
 
+  /** The failure's Responses {@code error.code}, when it names one. */
+  public String errorCode() {
+    return errorCode;
+  }
+
   public int promptTokens() {
     return promptTokens;
   }
@@ -142,6 +149,7 @@ public final class SequenceAccumulator {
       .completionTokens(completionTokens)
       .performance(performance)
       .guardMessage(guardMessage)
+      .errorCode(errorCode)
       .build();
   }
 

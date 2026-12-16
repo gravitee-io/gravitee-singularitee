@@ -160,6 +160,7 @@ public final class SubPipelineStepExecutor implements StepExecutor<SubPipelineSt
                 cfg.pipelineId(),
                 fr
               );
+              pipelineCtx.setLengthLimit(completed.getLengthLimit());
               pipelineCtx.signalHalt(
                 execContext.getOutputField(cfg.outputField(), stepId, ".output"),
                 fr

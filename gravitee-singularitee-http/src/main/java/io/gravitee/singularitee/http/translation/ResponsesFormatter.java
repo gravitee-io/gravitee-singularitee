@@ -185,6 +185,7 @@ public final class ResponsesFormatter {
                 responseId,
                 created,
                 modelName,
+                token.errorCode(),
                 token.guardMessage(),
                 reasoning.toString(),
                 content.toString()
@@ -421,6 +422,7 @@ public final class ResponsesFormatter {
             responseId,
             created,
             modelName,
+            accumulator.errorCode(),
             accumulator.guardMessage(),
             accumulator.reasoning(),
             accumulator.content()
@@ -541,7 +543,11 @@ public final class ResponsesFormatter {
       if (!accumulator.content().isEmpty()) {
         partial.add(responsesMessageItem("msg-" + created, "incomplete", accumulator.content()));
       }
-      ResponsesEventFactory.writeFailure(response, accumulator.guardMessage());
+      ResponsesEventFactory.writeFailure(
+        response,
+        accumulator.errorCode(),
+        accumulator.guardMessage()
+      );
       return response;
     }
     String status = terminalStatus(accumulator.finishReason());

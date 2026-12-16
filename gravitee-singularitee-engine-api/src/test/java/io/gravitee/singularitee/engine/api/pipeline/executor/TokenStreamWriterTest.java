@@ -24,6 +24,7 @@ import io.gravitee.singularitee.engine.api.TextGenEngine;
 import io.gravitee.singularitee.engine.api.TextGenRequest;
 import io.gravitee.singularitee.protocol.FinishReason;
 import io.gravitee.singularitee.protocol.InferResponse;
+import io.gravitee.singularitee.protocol.LengthLimit;
 import io.gravitee.singularitee.protocol.ResponseEventType;
 import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.core.Flowable;
@@ -159,6 +160,21 @@ class TokenStreamWriterTest {
       Thread.sleep(2);
     }
     throw new AssertionError("condition not met within 5s");
+  }
+
+  @Test
+  void completed_tells_the_length_limits_apart() {
+    assertEquals(LengthLimit.LENGTH_LIMIT_MAX_TOKENS, completedLimit("length"));
+    assertEquals(LengthLimit.LENGTH_LIMIT_PROMPT, completedLimit("length_prompt"));
+    assertEquals(LengthLimit.LENGTH_LIMIT_CONTEXT, completedLimit("length_runaway"));
+    assertEquals(LengthLimit.LENGTH_LIMIT_UNSPECIFIED, completedLimit("stop"));
+  }
+
+  private static LengthLimit completedLimit(String reason) {
+    var completed = TokenStreamWriter.completed(
+      new ModelEngineToken(1, null, 0, true, reason, 5, 0, 0, 0, null)
+    ).getResponseCompleted();
+    return completed.getLengthLimit();
   }
 
   /** Records the InferResponses written / ended, with a controllable write queue. */

@@ -170,8 +170,9 @@ paths:
           description: |
             Non-streaming: a `response` object with `status: completed`,
             `status: incomplete` with `incomplete_details` (generation cut by the
-            token limit), or `status: failed` with an `error` object (guard block,
-            unknown `previous_response_id`). Streaming: typed `response.*` SSE events;
+            token limit or the context window), or `status: failed` with an `error`
+            object (guard block, unknown `previous_response_id`, stalled backend, input
+            that does not fit the context window). Streaming: typed `response.*` SSE events;
             `response.completed`, `response.incomplete` or `response.failed` embeds the
             full response object.
           content:
@@ -725,14 +726,15 @@ components:
           type: object
           description: |
             Only when `status` is `incomplete`: the generation was cut by the token
-            limit. The message item it ended in is `incomplete` too.
+            limit or by the context window filling up. The message item it ended in is
+            `incomplete` too.
           properties:
             reason: { type: string, const: max_output_tokens }
         error:
           type: object
           description: Only when `status` is `failed`.
           properties:
-            code: { type: string, enum: [previous_response_not_found, server_error] }
+            code: { type: string, enum: [previous_response_not_found, invalid_prompt, server_error] }
             message: { type: string }
         output:
           type: array

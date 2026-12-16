@@ -154,7 +154,7 @@ counts as an image.
 | `RESPONSE_EVENT_TYPE_CREATED` | `ResponseCreated` | `response_id`, `model` |
 | `RESPONSE_EVENT_TYPE_OUTPUT_TEXT_DELTA` | `ResponseOutputTextDelta` | `delta`, `item_index`, `part_index`, `repeated PositionLogprobs logprobs` (only with `top_logprobs > 0`) |
 | `RESPONSE_EVENT_TYPE_PROGRESS` | `ResponseProgress` | `step_id`, `repeated TodoItem todos { id, title, status, proof }`, `completed`, `total`, `Elicitation elicitation { kind, question, repeated options, map<string,string> metadata }` (set when the `todo` step pauses to ask the user something; `kind` is `ask` from the core `ask_user` tool) |
-| `RESPONSE_EVENT_TYPE_COMPLETED` | `ResponseCompleted` | `TokenUsage usage { prompt_tokens, completion_tokens, reasoning_tokens, tool_tokens }`, `InferencePerformance performance`, `FinishReason finish_reason`, `repeated ToolCall tool_calls { name, arguments_json, coercible_args, id }` |
+| `RESPONSE_EVENT_TYPE_COMPLETED` | `ResponseCompleted` | `TokenUsage usage { prompt_tokens, completion_tokens, reasoning_tokens, tool_tokens }`, `InferencePerformance performance`, `FinishReason finish_reason`, `repeated ToolCall tool_calls { name, arguments_json, coercible_args, id }`, `LengthLimit length_limit` (set with `FINISH_REASON_LENGTH`) |
 | `RESPONSE_EVENT_TYPE_FAILED` | `ResponseFailed` | `error_code` (`content_filter`, `previous_response_not_found`, `invalid_request_error`, `unsupported_modality`, `server_error`, `stream_overflow`), `error_message`. Direct `Infer` uses `stream_overflow` when the token stream fails mid-generation (buffer overflow from a slow consumer, or an engine error). A `server_error` message is generic, `Inference failed (ref 1a2b3c4d)` on `Infer` and `Pipeline failed (ref 1a2b3c4d)` on `InferPipeline`; the server log carries the full error under the same ref. |
 
 `FinishReason`:
@@ -162,7 +162,7 @@ counts as an image.
 | Value | Meaning |
 | --- | --- |
 | `FINISH_REASON_STOP` | EOS or a stop string. |
-| `FINISH_REASON_LENGTH` | `max_tokens` reached. |
+| `FINISH_REASON_LENGTH` | A length limit was reached; `length_limit` says which. |
 | `FINISH_REASON_TOOL_CALLS` | The model emitted a tool call. |
 | `FINISH_REASON_GUARD_BLOCKED` | A guard step blocked the request. |
 | `FINISH_REASON_BREAK_CONDITION` | A `break` step halted the pipeline. |
@@ -172,6 +172,15 @@ counts as an image.
 | `FINISH_REASON_START_FAILED` | A queued sequence could not start when a slot freed up; no output was generated. |
 
 Tags 4 and 5 are reserved and never emitted.
+
+`LengthLimit`, beside `FINISH_REASON_LENGTH`:
+
+| Value | Meaning |
+| --- | --- |
+| `LENGTH_LIMIT_MAX_TOKENS` | The request's `max_tokens`. |
+| `LENGTH_LIMIT_CONTEXT` | The context window filled up during generation. |
+| `LENGTH_LIMIT_PROMPT` | The prompt did not fit the context window; nothing was generated. |
+| `LENGTH_LIMIT_UNSPECIFIED` | Any other finish reason, or a server that predates the field. |
 
 `StepRole`: `STEP_ROLE_UNSPECIFIED` (treated as output), `STEP_ROLE_THINKING`, `STEP_ROLE_OUTPUT`,
 `STEP_ROLE_INTERNAL` (never streamed), `STEP_ROLE_TOOL` (bare tool-call payload).
