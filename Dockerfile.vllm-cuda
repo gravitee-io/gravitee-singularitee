@@ -35,7 +35,7 @@
 #
 
 # CUDA 13: the host needs NVIDIA driver r580+. vLLM publishes no CUDA 12 image of this version.
-ARG VLLM_IMAGE=vllm/vllm-openai:v0.34.0
+ARG VLLM_IMAGE=vllm/vllm-openai:v0.35.0
 
 FROM ${VLLM_IMAGE} AS runtime
 
