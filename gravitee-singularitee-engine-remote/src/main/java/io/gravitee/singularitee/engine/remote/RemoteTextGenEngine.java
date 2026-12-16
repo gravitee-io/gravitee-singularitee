@@ -17,6 +17,7 @@ package io.gravitee.singularitee.engine.remote;
 
 import io.gravitee.singularitee.client.SingulariteeClient;
 import io.gravitee.singularitee.engine.api.*;
+import io.gravitee.singularitee.engine.api.FinishReasons;
 import io.gravitee.singularitee.engine.api.pipeline.executor.TemplateContextHelper;
 import io.gravitee.singularitee.protocol.*;
 import io.reactivex.rxjava3.core.BackpressureOverflowStrategy;
@@ -406,7 +407,7 @@ public final class RemoteTextGenEngine implements TextGenEngine {
                 "",
                 tokenIndex[0],
                 true,
-                completed.getFinishReason().name(),
+                FinishReasons.fromProto(completed.getFinishReason(), completed.getLengthLimit()),
                 completed.hasUsage() ? completed.getUsage().getPromptTokens() : 0,
                 completed.hasUsage() ? completed.getUsage().getCompletionTokens() : 0,
                 completed.hasUsage() ? completed.getUsage().getReasoningTokens() : 0,

@@ -42,6 +42,7 @@ public record TokenMessage(
   Integer toolTokens,
   PerformanceMessage performance,
   String guardMessage,
+  String errorCode,
   List<WireToolCall> toolCalls,
   List<PositionLogprobs> logprobs,
   ResponseProgress progress
@@ -89,6 +90,7 @@ public record TokenMessage(
     private Integer toolTokens;
     private PerformanceMessage performance;
     private String guardMessage;
+    private String errorCode;
     private List<WireToolCall> toolCalls;
     private List<PositionLogprobs> logprobs;
     private ResponseProgress progress;
@@ -155,6 +157,12 @@ public record TokenMessage(
       return this;
     }
 
+    /** The Responses {@code error.code} of a failure; unset derives it from the message. */
+    public Builder errorCode(String errorCode) {
+      this.errorCode = errorCode;
+      return this;
+    }
+
     public Builder toolCalls(List<WireToolCall> toolCalls) {
       this.toolCalls = toolCalls;
       return this;
@@ -184,6 +192,7 @@ public record TokenMessage(
         toolTokens,
         performance,
         guardMessage,
+        errorCode,
         toolCalls,
         logprobs,
         progress

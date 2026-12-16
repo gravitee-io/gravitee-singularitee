@@ -202,7 +202,8 @@ abstract sealed class AbstractTextGenEngine<CFG, REQ extends GenerationRequest, 
    * (and the reactive chain awaiting it) completes cleanly. The distinct reason
    * keeps this "model went off the rails" stop separable from an ordinary
    * max_tokens {@code "length"} or a prompt-overflow {@code "length_prompt"};
-   * all three map onto {@code FINISH_REASON_LENGTH} on the wire.
+   * all three map onto {@code FINISH_REASON_LENGTH} on the wire, told apart by its
+   * {@code LengthLimit}.
    */
   private void stopForContextLimit(ModelEngineToken trigger, Consumer<ModelEngineToken> consumer) {
     if (!contextStoppedSequences.add(trigger.seqId())) {

@@ -246,8 +246,9 @@ public abstract class AbstractBatchEngine<CONFIG, REQUEST extends GenerationRequ
    * <p>A decode failure takes down the whole batch. Cleanup mirrors the cancellation path, so the
    * engine keeps serving: each slot is freed and queued sequences take them. Unlike a
    * cancellation, nothing is kept for the prefix cache: the KV is wiped, so the slot goes cold.
-   * Finish reason is {@code "stalled"} so the truncation stays observable upstream; the OpenAI
-   * surface maps it onto {@code "stop"} (OpenAI defines no error value). Call under
+   * Finish reason is {@code "stalled"} so the truncation stays observable upstream; Chat
+   * Completions map it onto {@code "stop"} (OpenAI defines no error value), the Responses API onto
+   * {@code status: failed}. Call under
    * {@link #lock}; the caller emits the tokens after.
    */
   private void failAllSequences(List<InferenceToken<TOKEN>> out) {

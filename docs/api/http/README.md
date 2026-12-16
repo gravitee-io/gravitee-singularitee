@@ -96,12 +96,14 @@ message. Invalid JSON is a `400` as well.
 
 Failures that happen during generation are not HTTP errors: Chat and Completions end the choice
 with `finish_reason: "content_filter"` (guard block) or `"stop"`; the Responses API returns
-`status: "failed"` with `error.code` `previous_response_not_found` or `server_error`. A decision
+`status: "failed"` with `error.code` `previous_response_not_found`, `invalid_prompt` (the input does
+not fit the context window) or `server_error` (a guard block, a stalled backend, a generation that
+could not start), keeping any partial output as an `incomplete` message item. A decision
 pipeline halted by a guard answers `200` with a `blocked` object: `/v1/systemone` with empty
 `answers`, `/v1/decisions` with one `refusal` answer per question.
 
-A generation cut by the token limit is not an error either: Chat and Completions end the choice
-with `finish_reason: "length"`; the Responses API returns `status: "incomplete"` with
+A generation cut by the token limit, or by the context window filling up, is not an error either:
+Chat and Completions end the choice with `finish_reason: "length"`; the Responses API returns `status: "incomplete"` with
 `incomplete_details.reason` `max_output_tokens`, closes the message item it ended in as
 `incomplete`, and ends a stream on `response.incomplete` in place of `response.completed`.
 
@@ -128,7 +130,8 @@ returns `503` `model_not_ready` until the workspace has loaded; poll `/v1/models
 
 **Finish reasons.** The closed set is `stop`, `length`, `tool_calls`, `content_filter`.
 `FINISH_REASON_GUARD_BLOCKED` maps to `content_filter`; `BREAK_CONDITION`, `MAX_ITERATIONS`,
-`CANCELLED`, `STALLED` and `START_FAILED` map to `stop`.
+`CANCELLED`, `STALLED` and `START_FAILED` map to `stop`; the Responses API reports `STALLED` and
+`START_FAILED` as `status: "failed"`.
 
 **Modalities.** `/v1/models` reports `input_modalities` for entries that read more than text.
 A request attaching `image_url`, `input_image` (both count as images) or `input_audio` parts to

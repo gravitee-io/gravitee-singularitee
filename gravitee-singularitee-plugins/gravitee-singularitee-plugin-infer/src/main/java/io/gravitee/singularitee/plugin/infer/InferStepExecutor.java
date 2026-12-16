@@ -703,6 +703,7 @@ public final class InferStepExecutor
       }
       if (completed.getFinishReason() != FinishReason.FINISH_REASON_UNSPECIFIED) {
         pctx.setLastEngineFinishReason(completed.getFinishReason());
+        pctx.setLengthLimit(completed.getLengthLimit());
         String reasonLabel = finishReasonLabel(completed.getFinishReason());
         pctx.set(stepId + ".finish_reason", reasonLabel);
         if (ctx.metrics() != null) {

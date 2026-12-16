@@ -16,6 +16,7 @@
 package io.gravitee.singularitee.engine.remote;
 
 import io.gravitee.singularitee.client.SingulariteeClient;
+import io.gravitee.singularitee.engine.api.FinishReasons;
 import io.gravitee.singularitee.engine.api.ModelEngine;
 import io.gravitee.singularitee.engine.api.ModelEngineToken;
 import io.gravitee.singularitee.engine.api.pipeline.executor.PipelineExecutorCallback;
@@ -513,7 +514,8 @@ public final class ClientPipelineExecutor {
                   .setToolTokens(token.toolTokens())
                   .build()
               )
-              .setFinishReason(toProtoFinishReason(token.finishReason()))
+              .setFinishReason(FinishReasons.toProto(token.finishReason()))
+              .setLengthLimit(FinishReasons.lengthLimit(token.finishReason()))
               .setPerformance(
                 token.performance() != null
                   ? toProtoPerformance(token.performance())
@@ -535,15 +537,6 @@ public final class ClientPipelineExecutor {
         stream.write(delta);
       }
     };
-  }
-
-  private static FinishReason toProtoFinishReason(String reason) {
-    if (reason == null) return FinishReason.FINISH_REASON_STOP;
-    try {
-      return FinishReason.valueOf(reason);
-    } catch (IllegalArgumentException e) {
-      return FinishReason.FINISH_REASON_STOP;
-    }
   }
 
   private static InferencePerformance toProtoPerformance(

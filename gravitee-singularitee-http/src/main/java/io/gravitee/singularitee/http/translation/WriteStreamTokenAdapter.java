@@ -17,6 +17,7 @@ package io.gravitee.singularitee.http.translation;
 
 import io.gravitee.singularitee.protocol.InferResponse;
 import io.gravitee.singularitee.protocol.InferencePerformance;
+import io.gravitee.singularitee.protocol.LengthLimit;
 import io.gravitee.singularitee.protocol.ResponseCompleted;
 import io.gravitee.singularitee.protocol.StepRole;
 import io.reactivex.rxjava3.core.Flowable;
@@ -144,7 +145,7 @@ public final class WriteStreamTokenAdapter implements WriteStream<InferResponse>
 
   // ── Proto to TokenMessage conversion ──
 
-  private static TokenMessage toTokenMessage(InferResponse response) {
+  static TokenMessage toTokenMessage(InferResponse response) {
     return switch (response.getEventType()) {
       case RESPONSE_EVENT_TYPE_OUTPUT_TEXT_DELTA -> buildOutputTextDelta(response);
       case RESPONSE_EVENT_TYPE_COMPLETED -> buildCompleted(response);
@@ -206,6 +207,7 @@ public final class WriteStreamTokenAdapter implements WriteStream<InferResponse>
     };
     // Structured tool calls extracted engine-side (Jinja extraction template) ride on the
     // COMPLETED event; surface them so the formatter can skip client-side re-extraction.
+    CompletionFailure failure = completionFailure(completed);
     List<WireToolCall> wireToolCalls = completed.getToolCallsList().isEmpty()
       ? null
       : completed
@@ -229,7 +231,34 @@ public final class WriteStreamTokenAdapter implements WriteStream<InferResponse>
       .toolTokens(toolTokens)
       .performance(performance)
       .toolCalls(wireToolCalls)
+      .guardMessage(failure == null ? null : failure.message())
+      .errorCode(failure == null ? null : failure.code())
       .build();
+  }
+
+  /** A completion the Responses API reports as failed rather than completed or incomplete. */
+  record CompletionFailure(String code, String message) {}
+
+  /**
+   * The failure behind a completion that produced no usable answer: the backend stalled, the
+   * generation could not start, or the prompt did not fit the context window. Chat and Completions
+   * read only the finish reason, which stays {@code stop} or {@code length} for them.
+   */
+  static CompletionFailure completionFailure(ResponseCompleted completed) {
+    return switch (completed.getFinishReason()) {
+      case FINISH_REASON_STALLED -> new CompletionFailure(
+        "server_error",
+        "The backend stopped responding; the output is truncated."
+      );
+      case FINISH_REASON_START_FAILED -> new CompletionFailure(
+        "server_error",
+        "The generation could not start."
+      );
+      case FINISH_REASON_LENGTH -> completed.getLengthLimit() == LengthLimit.LENGTH_LIMIT_PROMPT
+        ? new CompletionFailure("invalid_prompt", "The input does not fit the context window.")
+        : null;
+      default -> null;
+    };
   }
 
   private static PerformanceMessage getPerformanceMessage(ResponseCompleted completed) {

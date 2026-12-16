@@ -25,6 +25,7 @@ import io.gravitee.singularitee.adapter.gliner.GlinerNerFactory;
 import io.gravitee.singularitee.adapter.textgen.LlamaCppEngineFactory;
 import io.gravitee.singularitee.adapter.textgen.VllmEngineFactory;
 import io.gravitee.singularitee.engine.api.DecisionEngine;
+import io.gravitee.singularitee.engine.api.FinishReasons;
 import io.gravitee.singularitee.engine.api.ModelEngine;
 import io.gravitee.singularitee.engine.api.ModelEngineToken;
 import io.gravitee.singularitee.engine.api.TextGenEngine;
@@ -332,7 +333,8 @@ public class GraviteeModelServiceImpl
                   .setToolTokens(token.toolTokens())
                   .build()
               )
-              .setFinishReason(toProtoFinishReason(token.finishReason()))
+              .setFinishReason(FinishReasons.toProto(token.finishReason()))
+              .setLengthLimit(FinishReasons.lengthLimit(token.finishReason()))
               .setPerformance(
                 token.performance() != null
                   ? toProtoPerformance(token.performance())
@@ -532,19 +534,6 @@ public class GraviteeModelServiceImpl
     if (req.hasVllmDecision()) return ModelType.MODEL_TYPE_VLLM_DECISION;
     if (req.hasGlinerDecision()) return ModelType.MODEL_TYPE_GLINER_DECISION;
     return ModelType.MODEL_TYPE_UNSPECIFIED;
-  }
-
-  private static FinishReason toProtoFinishReason(String reason) {
-    if (reason == null) return FinishReason.FINISH_REASON_UNSPECIFIED;
-    return switch (reason) {
-      case "stop" -> FinishReason.FINISH_REASON_STOP;
-      case "length", "length_prompt", "length_runaway" -> FinishReason.FINISH_REASON_LENGTH;
-      case "tool_calls" -> FinishReason.FINISH_REASON_TOOL_CALLS;
-      case "cancelled" -> FinishReason.FINISH_REASON_CANCELLED;
-      case "stalled" -> FinishReason.FINISH_REASON_STALLED;
-      case "start_failed" -> FinishReason.FINISH_REASON_START_FAILED;
-      default -> FinishReason.FINISH_REASON_UNSPECIFIED;
-    };
   }
 
   private static InferencePerformance toProtoPerformance(

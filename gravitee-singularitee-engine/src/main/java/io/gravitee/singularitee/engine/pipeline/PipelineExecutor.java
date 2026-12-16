@@ -704,7 +704,7 @@ public class PipelineExecutor implements PipelineExecutorCallback {
     }
   }
 
-  private static void endWith(
+  static void endWith(
     PipelineContext context,
     WriteStream<InferResponse> response,
     FinishReason reason
@@ -715,6 +715,9 @@ public class PipelineExecutor implements PipelineExecutorCallback {
         .setUsage(context.buildTotalUsage())
         .setPerformance(context.buildTotalPerformance())
         .addAllToolCalls(context.extractedToolCalls());
+      if (reason == FinishReason.FINISH_REASON_LENGTH) {
+        completedBuilder.setLengthLimit(context.lengthLimit());
+      }
     }
     var completed = InferResponse.newBuilder()
       .setEventType(ResponseEventType.RESPONSE_EVENT_TYPE_COMPLETED)

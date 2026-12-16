@@ -29,6 +29,7 @@ import io.gravitee.singularitee.protocol.FinishReason;
 import io.gravitee.singularitee.protocol.InferPipelineRequest;
 import io.gravitee.singularitee.protocol.InferResponse;
 import io.gravitee.singularitee.protocol.InferencePerformance;
+import io.gravitee.singularitee.protocol.LengthLimit;
 import io.gravitee.singularitee.protocol.Role;
 import io.gravitee.singularitee.protocol.SamplingParams;
 import io.gravitee.singularitee.protocol.TokenUsage;
@@ -212,6 +213,11 @@ public final class PipelineContext {
    * between normal stop, tool calls, length limits, etc.
    */
   private volatile FinishReason lastEngineFinishReason = null;
+  /**
+   * Which limit the last {@code FINISH_REASON_LENGTH} hit, from the infer step or sub-pipeline
+   * that reported it. Read only when the pipeline ends on that reason.
+   */
+  private volatile LengthLimit lengthLimit = LengthLimit.LENGTH_LIMIT_UNSPECIFIED;
   /**
    * Optional human-readable message to include in the {@code guard_message} field
    * of the final {@link InferResponse} when a guard
@@ -948,6 +954,16 @@ public final class PipelineContext {
    */
   public FinishReason lastEngineFinishReason() {
     return lastEngineFinishReason;
+  }
+
+  /** Records which limit the last {@code FINISH_REASON_LENGTH} hit. */
+  public void setLengthLimit(LengthLimit limit) {
+    this.lengthLimit = limit;
+  }
+
+  /** Which limit the last {@code FINISH_REASON_LENGTH} hit; {@code UNSPECIFIED} when none did. */
+  public LengthLimit lengthLimit() {
+    return lengthLimit;
   }
 
   /**

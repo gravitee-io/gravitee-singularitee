@@ -16,12 +16,12 @@
 package io.gravitee.singularitee.engine.api.pipeline.executor;
 
 import io.gravitee.singularitee.engine.api.ClientErrors;
+import io.gravitee.singularitee.engine.api.FinishReasons;
 import io.gravitee.singularitee.engine.api.ModelEnginePerformance;
 import io.gravitee.singularitee.engine.api.ModelEngineToken;
 import io.gravitee.singularitee.engine.api.TextGenEngine;
 import io.gravitee.singularitee.inference.api.ClientFacingException;
 import io.gravitee.singularitee.inference.api.textgen.TokenChannel;
-import io.gravitee.singularitee.protocol.FinishReason;
 import io.gravitee.singularitee.protocol.InferResponse;
 import io.gravitee.singularitee.protocol.InferencePerformance;
 import io.gravitee.singularitee.protocol.ResponseCompleted;
@@ -341,7 +341,8 @@ public final class TokenStreamWriter {
               .setToolTokens(token.toolTokens())
               .build()
           )
-          .setFinishReason(toProtoFinishReason(token.finishReason()))
+          .setFinishReason(FinishReasons.toProto(token.finishReason()))
+          .setLengthLimit(FinishReasons.lengthLimit(token.finishReason()))
           .setPerformance(
             token.performance() != null
               ? toProtoPerformance(token.performance())
@@ -362,19 +363,6 @@ public final class TokenStreamWriter {
           .build()
       )
       .build();
-  }
-
-  private static FinishReason toProtoFinishReason(String reason) {
-    if (reason == null) return FinishReason.FINISH_REASON_UNSPECIFIED;
-    return switch (reason) {
-      case "stop" -> FinishReason.FINISH_REASON_STOP;
-      case "length", "length_prompt", "length_runaway" -> FinishReason.FINISH_REASON_LENGTH;
-      case "tool_calls" -> FinishReason.FINISH_REASON_TOOL_CALLS;
-      case "cancelled" -> FinishReason.FINISH_REASON_CANCELLED;
-      case "stalled" -> FinishReason.FINISH_REASON_STALLED;
-      case "start_failed" -> FinishReason.FINISH_REASON_START_FAILED;
-      default -> FinishReason.FINISH_REASON_UNSPECIFIED;
-    };
   }
 
   private static InferencePerformance toProtoPerformance(ModelEnginePerformance perf) {
