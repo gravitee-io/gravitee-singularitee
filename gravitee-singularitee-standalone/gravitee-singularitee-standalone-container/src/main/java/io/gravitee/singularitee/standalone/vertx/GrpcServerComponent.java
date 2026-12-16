@@ -221,11 +221,11 @@ public class GrpcServerComponent extends AbstractService<GrpcServerComponent> {
         )
       )
     );
-    modelService.bind(grpcServer);
-    pipelineService.bind(grpcServer);
-    inferenceService.bind(grpcServer);
-    vectorService.bind(grpcServer);
-    decisionService.bind(grpcServer);
+    grpcServer.addService(modelService);
+    grpcServer.addService(pipelineService);
+    grpcServer.addService(inferenceService);
+    grpcServer.addService(vectorService);
+    grpcServer.addService(decisionService);
 
     // Optionally wrap the gRPC server with HTTP Basic authentication.
     final boolean authEnabled = environment.getProperty(
