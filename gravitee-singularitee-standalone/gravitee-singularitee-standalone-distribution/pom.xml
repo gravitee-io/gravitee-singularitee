@@ -162,6 +162,9 @@
     -->
     <properties>
         <distribution.descriptor>src/main/assembly/distribution.xml</distribution.descriptor>
+        <!-- Skips the unpacked distribution/ folder; the ci profile sets it. -->
+        <distribution.dir.skip>false</distribution.dir.skip>
+        <publish-folder-path>gravitee-singularitee/distributions</publish-folder-path>
     </properties>
 
     <profiles>
@@ -198,6 +201,22 @@
                 <distribution.descriptor>src/main/assembly/distribution-vllm.xml</distribution.descriptor>
             </properties>
         </profile>
+        <!--
+            On CircleCI, the build workspace is published on the download website: every gravitee*.zip
+            it holds gets uploaded, and the plugin zips inside distribution/ would be among them. The
+            folder serves local runs and Docker images only, so CI builds the zip alone.
+        -->
+        <profile>
+            <id>ci</id>
+            <activation>
+                <property>
+                    <name>env.CIRCLECI</name>
+                </property>
+            </activation>
+            <properties>
+                <distribution.dir.skip>true</distribution.dir.skip>
+            </properties>
+        </profile>
     </profiles>
 
     <build>
@@ -207,6 +226,7 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-assembly-plugin</artifactId>
                 <executions>
+                    <!-- Unpacked folder, kept at target/distribution/ for run-server.sh and the Dockerfiles -->
                     <execution>
                         <id>create-distribution</id>
                         <phase>package</phase>
@@ -214,7 +234,29 @@
                             <goal>single</goal>
                         </goals>
                         <configuration>
+                            <skipAssembly>${distribution.dir.skip}</skipAssembly>
                             <appendAssemblyId>false</appendAssemblyId>
+                            <formats>
+                                <format>dir</format>
+                            </formats>
+                            <descriptors>
+                                <descriptor>${distribution.descriptor}</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                    <!-- Zip named like the plugin zips, as published on the download website -->
+                    <execution>
+                        <id>create-distribution-zip</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <finalName>gravitee-singularitee-${project.version}</finalName>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <formats>
+                                <format>zip</format>
+                            </formats>
                             <descriptors>
                                 <descriptor>${distribution.descriptor}</descriptor>
                             </descriptors>
