@@ -1,3 +1,20 @@
+# [1.14.0](https://github.com/gravitee-io/gravitee-singularitee/compare/1.13.3...1.14.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* fail Responses on a stall, a start failure or an oversized prompt ([506fada](https://github.com/gravitee-io/gravitee-singularitee/commit/506fada58304d90f9123a28f0fd3a0efc634474f))
+* **http:** add token details to the Responses usage block ([f4801f0](https://github.com/gravitee-io/gravitee-singularitee/commit/f4801f0de4276e6bec2ab1e6c4dadea985d81af7))
+* **http:** report a response cut by the token limit as incomplete ([d5139a9](https://github.com/gravitee-io/gravitee-singularitee/commit/d5139a9a10567ae432d92ac801b1a1f7662b5762))
+* leave no prefix to reuse after a stalled sequence ([090c04e](https://github.com/gravitee-io/gravitee-singularitee/commit/090c04e3a0497333216479613d406e3ac46e98cf))
+* **llama-cpp:** do not fail a reply as stalled after its first tool call ([1ee2d9d](https://github.com/gravitee-io/gravitee-singularitee/commit/1ee2d9d16ed3e1f50b550e9b11867225e39abd9a))
+
+
+### Features
+
+* **deps:** update llama.cpp to v1.1.1 (llamaj.cpp 2.13.1) ([ce30672](https://github.com/gravitee-io/gravitee-singularitee/commit/ce3067260bdf224d4f82188247188f483c28b418))
+* **deps:** update vLLM to 0.34.0 (vLLM4j 0.8.0) ([86ece2e](https://github.com/gravitee-io/gravitee-singularitee/commit/86ece2edd0f0826cb2cac4f29f9076790c871810))
+
 ## [1.13.3](https://github.com/gravitee-io/gravitee-singularitee/compare/1.13.2...1.13.3) (2026-12-08)
 
 
