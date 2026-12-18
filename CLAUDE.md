@@ -318,8 +318,9 @@ missing class or native library fails that load instead of leaving it pending.
 
 **Add an engine**: a module `plugin-engine-<name>` holding an `EnginePlugin` and a
 `src/main/resources/plugin.properties` (`type=engine`, `class=`, `natives=` the native libraries
-it loads, `dependencies=engine:<id>` for engines it cannot run without, `optional=engine:<id>`
-for engines it uses when installed, optional `feature=`). Platform modules are `provided`; the
+it loads, `bindings=` one class per jar that loads them, `dependencies=engine:<id>` for engines
+it cannot run without, `optional=engine:<id>` for engines it uses when installed, optional
+`feature=`). Platform modules are `provided`; the
 inference library is a normal dependency, so the zip carries it. Register the module in the
 plugins aggregator, the root `dependencyManagement`, the distribution pom (`<type>zip</type>`
 with a wildcard exclusion) and the flavour descriptors that ship it. A flavour that leaves the
@@ -364,9 +365,10 @@ compatibility values. Don't invent new ones; conforming clients will reject them
 ## 7. Gotchas
 
 **A failed model load does not fail startup.** `WorkspaceLoaderComponent` logs a WARN and
-carries on, so a bad repo name yields a *healthy* server with `/v1/models` returning `[]`. If a
-workspace looks inert, grep the log for `failed to load`. `ai.workspace.strict: true` makes
-any such failure fail startup instead.
+carries on, so a bad repo name yields a *healthy* server with `/v1/models` returning `[]`. A
+model entry the loader rejects (no `type:`, a type no installed engine serves, an engine block
+its engine refuses) is a failed load too. If a workspace looks inert, grep the log for
+`failed to load`. `ai.workspace.strict: true` makes any such failure fail startup instead.
 
 **Ports bind before models load.** `/health` answers 200 immediately while calls return
 `UNAVAILABLE` / 503 ("Model server is still loading"). A TCP readiness probe is not enough;
@@ -395,8 +397,10 @@ missing core step plugin, fail startup on purpose.
 manifest `dependencies=` or `optional=` share one (`engine:onnx+llama-cpp+gliner`), because a
 binding resolves native symbols only through the loader that loaded the library. Natives load
 lazily, before the engine's first model. Nothing of an engine belongs in `lib/`: a class found
-there wins over the zip (parent-first) and startup fails naming the jar. A missing required
-engine, a second owner of a `natives=` name, or two engines serving one type also fail startup;
+there wins over the zip (parent-first), so startup fails naming the jar when the plugin class
+or a class the manifest lists under `bindings=` is on the platform classpath. A missing
+required engine, a second owner of a `natives=` name, a binding carried by two engines that are
+not linked, an engine declaring a core type, or two engines serving one type also fail startup;
 a model that needs an engine plugin that is not installed fails its own load with the plugin
 named.
 

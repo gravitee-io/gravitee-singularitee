@@ -18,6 +18,7 @@ package io.gravitee.singularitee.workspace;
 import io.gravitee.singularitee.engine.api.model.ModelCodecContext;
 import io.gravitee.singularitee.engine.api.model.ModelConfigCodec;
 import io.gravitee.singularitee.plugin.api.EnginePlugins;
+import io.gravitee.singularitee.plugin.api.EngineServices;
 import io.gravitee.singularitee.plugin.engine.gliner.GlinerEnginePlugin;
 import io.gravitee.singularitee.plugin.engine.llamacpp.LlamaCppEnginePlugin;
 import io.gravitee.singularitee.plugin.engine.onnx.OnnxEnginePlugin;
@@ -34,7 +35,8 @@ final class TestEngines {
       new OnnxEnginePlugin(),
       new GlinerEnginePlugin(),
       new VllmEnginePlugin()
-    )
+    ),
+    new EngineServices(null, null, null, null, null, null, null)
   );
 
   private TestEngines() {}

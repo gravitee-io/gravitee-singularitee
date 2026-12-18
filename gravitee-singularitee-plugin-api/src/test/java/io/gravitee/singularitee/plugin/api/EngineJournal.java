@@ -16,9 +16,11 @@
 package io.gravitee.singularitee.plugin.api;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
 
 /**
  * What the fixture engines did, and how they should misbehave. Lives outside the fixture
@@ -38,12 +40,19 @@ public final class EngineJournal {
   /** Engines whose factory fails the same way, on another thread, once the load is running. */
   public static final Set<String> UNLINKED_LATER = ConcurrentHashMap.newKeySet();
 
+  /** Engines whose factory builds the model on the given executor, as the real ones defer it. */
+  public static final Map<String, Executor> BUILDERS = new ConcurrentHashMap<>();
+
+  /** The threads the recorded calls ran on. */
+  public static final List<Thread> THREADS = new CopyOnWriteArrayList<>();
+
   private EngineJournal() {}
 
   public static void record(String engine, String call) {
     EVENTS.add(
       engine + "." + call + "@" + Thread.currentThread().getContextClassLoader().getName()
     );
+    THREADS.add(Thread.currentThread());
   }
 
   public static void reset() {
@@ -51,5 +60,7 @@ public final class EngineJournal {
     FAILING.clear();
     UNLINKED.clear();
     UNLINKED_LATER.clear();
+    BUILDERS.clear();
+    THREADS.clear();
   }
 }

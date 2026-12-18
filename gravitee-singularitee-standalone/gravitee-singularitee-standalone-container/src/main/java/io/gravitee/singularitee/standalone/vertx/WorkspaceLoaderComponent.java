@@ -94,19 +94,20 @@ public class WorkspaceLoaderComponent extends AbstractService<WorkspaceLoaderCom
   }
 
   /**
-   * Records every model whose type no engine of this distribution serves as a model that
-   * failed to load: the server still starts, and strict mode fails startup on it.
+   * Records every model the loader rejected (a type no engine of this distribution serves, an
+   * engine block its codec refuses) as a model that failed to load: the server still starts,
+   * and strict mode fails startup on it.
    */
-  static void reportUnsupportedModels(
-    List<YamlWorkspaceLoader.UnsupportedModel> unsupportedModels,
+  static void reportRejectedModels(
+    List<YamlWorkspaceLoader.RejectedModel> rejectedModels,
     List<String> failures
   ) {
-    for (var unsupported : unsupportedModels) {
-      String name = unsupported.name() != null && !unsupported.name().isBlank()
-        ? unsupported.name()
-        : unsupported.id();
-      LOGGER.warn("Workspace model '{}' failed to load: {}", name, unsupported.reason());
-      failures.add("model '" + name + "': " + unsupported.reason());
+    for (var rejected : rejectedModels) {
+      String name = rejected.name() != null && !rejected.name().isBlank()
+        ? rejected.name()
+        : rejected.id();
+      LOGGER.warn("Workspace model '{}' failed to load: {}", name, rejected.reason());
+      failures.add("model '" + name + "': " + rejected.reason());
     }
   }
 
@@ -152,7 +153,7 @@ public class WorkspaceLoaderComponent extends AbstractService<WorkspaceLoaderCom
       );
     }
 
-    reportUnsupportedModels(ws.unsupportedModels(), failures);
+    reportRejectedModels(ws.rejectedModels(), failures);
 
     // Local models (GPU-bound, loaded sequentially)
     int total = ws.models().size();

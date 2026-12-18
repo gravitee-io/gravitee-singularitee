@@ -17,14 +17,14 @@ package io.gravitee.singularitee.standalone.vertx;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.gravitee.singularitee.workspace.YamlWorkspaceLoader.UnsupportedModel;
+import io.gravitee.singularitee.workspace.YamlWorkspaceLoader.RejectedModel;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * A model of a type this distribution does not serve is a failed model load, which is what
- * strict mode fails startup on.
+ * A model the loader rejected (a type this distribution does not serve, a block its engine
+ * refuses) is a failed model load, which is what strict mode fails startup on.
  */
 class UnsupportedModelTypeTest {
 
@@ -32,9 +32,9 @@ class UnsupportedModelTypeTest {
   void an_unsupported_model_is_a_load_failure() {
     List<String> failures = new ArrayList<>();
 
-    WorkspaceLoaderComponent.reportUnsupportedModels(
+    WorkspaceLoaderComponent.reportRejectedModels(
       List.of(
-        new UnsupportedModel(
+        new RejectedModel(
           "llm",
           "org/repo",
           "llama_cpp",
@@ -53,11 +53,25 @@ class UnsupportedModelTypeTest {
   void a_nameless_model_is_named_by_its_id() {
     List<String> failures = new ArrayList<>();
 
-    WorkspaceLoaderComponent.reportUnsupportedModels(
-      List.of(new UnsupportedModel("llm", null, "lama_cpp", "Unsupported model type: lama_cpp")),
+    WorkspaceLoaderComponent.reportRejectedModels(
+      List.of(new RejectedModel("llm", null, "lama_cpp", "Unsupported model type: lama_cpp")),
       failures
     );
 
     assertThat(failures).containsExactly("model 'llm': Unsupported model type: lama_cpp");
+  }
+
+  @Test
+  void a_block_its_engine_refuses_is_a_load_failure() {
+    List<String> failures = new ArrayList<>();
+
+    WorkspaceLoaderComponent.reportRejectedModels(
+      List.of(
+        new RejectedModel("llm", "org/repo", "llama_cpp", "llama_cpp: n_ctx is not a number")
+      ),
+      failures
+    );
+
+    assertThat(failures).containsExactly("model 'org/repo': llama_cpp: n_ctx is not a number");
   }
 }

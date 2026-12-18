@@ -27,6 +27,11 @@ import java.util.concurrent.Callable;
  * here it becomes an {@link EngineLinkageException}, an ordinary failure of that load, which
  * the host reports with the engine and the optional engines that are not installed.
  *
+ * <p>The construction also runs with the class loader that defined it, the engine's, as thread
+ * context class loader. A factory defers the blocking construction to a scheduler thread, whose
+ * context is whatever the thread was created with: a library that finds its services through
+ * the context class loader would search the platform, or another engine.
+ *
  * <p>An engine factory wraps every step that touches its binding:
  *
  * <pre>{@code
@@ -41,25 +46,51 @@ public final class EngineLinkage {
 
   private EngineLinkage() {}
 
-  /** {@code construction}, failing with an {@link EngineLinkageException} when it does not link. */
+  /**
+   * {@code construction} in the context of its engine, failing with an
+   * {@link EngineLinkageException} when it does not link.
+   */
   public static <T> Callable<T> checked(Callable<T> construction) {
+    ClassLoader engine = construction.getClass().getClassLoader();
     return () -> {
+      ClassLoader previous = enter(engine);
       try {
         return construction.call();
       } catch (LinkageError e) {
         throw new EngineLinkageException(e);
+      } finally {
+        leave(previous);
       }
     };
   }
 
-  /** {@code construction}, failing with an {@link EngineLinkageException} when it does not link. */
+  /**
+   * {@code construction} in the context of its engine, failing with an
+   * {@link EngineLinkageException} when it does not link.
+   */
   public static <T, R> Function<T, R> checked(Function<T, R> construction) {
+    ClassLoader engine = construction.getClass().getClassLoader();
     return input -> {
+      ClassLoader previous = enter(engine);
       try {
         return construction.apply(input);
       } catch (LinkageError e) {
         throw new EngineLinkageException(e);
+      } finally {
+        leave(previous);
       }
     };
+  }
+
+  /** Makes {@code loader} the context class loader of this thread; returns the one it replaces. */
+  static ClassLoader enter(ClassLoader loader) {
+    Thread thread = Thread.currentThread();
+    ClassLoader previous = thread.getContextClassLoader();
+    thread.setContextClassLoader(loader);
+    return previous;
+  }
+
+  static void leave(ClassLoader previous) {
+    Thread.currentThread().setContextClassLoader(previous);
   }
 }

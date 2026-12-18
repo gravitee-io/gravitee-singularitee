@@ -24,6 +24,7 @@ import io.gravitee.singularitee.plugin.api.ModelTypeProvider;
 import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import java.util.List;
+import java.util.concurrent.Executor;
 
 /**
  * An engine plugin as a zip would carry it: the test hides this package from the platform
@@ -54,6 +55,12 @@ public abstract class FixtureEngine implements EnginePlugin {
               Schedulers.io()
             );
           }
+          Executor builder = EngineJournal.BUILDERS.get(name);
+          if (builder != null) {
+            return Single.fromCallable(EngineLinkage.checked(() -> built())).subscribeOn(
+              Schedulers.from(builder)
+            );
+          }
           return Single.error(new IllegalStateException("built " + name));
         }
       )
@@ -62,6 +69,11 @@ public abstract class FixtureEngine implements EnginePlugin {
 
   private ModelEngine unlinked() {
     throw new NoClassDefFoundError("binding/of/" + name);
+  }
+
+  private ModelEngine built() {
+    EngineJournal.record(name, "build");
+    throw new IllegalStateException("built " + name);
   }
 
   @Override

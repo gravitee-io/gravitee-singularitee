@@ -193,10 +193,7 @@ public final class LlamaCppEngineFactory implements ModelEngineFactory<LlamaCppC
       .build();
   }
 
-  private static SpeculativeConfig toSpeculativeConfig(
-    io.gravitee.singularitee.plugin.engine.llamacpp.SpeculativeConfig s
-  ) {
-    // The configuration record shares the llama.cpp type's simple name, so it stays qualified here.
+  private static SpeculativeConfig toSpeculativeConfig(LlamaCppSpeculativeConfig s) {
     int nDraft = s.nDraft() > 0 ? s.nDraft() : 2;
     return new SpeculativeConfig(
       nDraft,

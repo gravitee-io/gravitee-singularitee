@@ -82,7 +82,6 @@ public final class TestStepPlugins {
       registry.loaders(),
       TestStepPlugins.class.getClassLoader(),
       feature -> true,
-      plugin -> true,
       services
     );
   }

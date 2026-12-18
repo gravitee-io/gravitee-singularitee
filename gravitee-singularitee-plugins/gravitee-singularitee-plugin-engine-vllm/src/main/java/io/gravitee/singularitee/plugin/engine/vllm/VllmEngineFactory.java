@@ -52,8 +52,7 @@ import org.slf4j.LoggerFactory;
  * @author Rémi SULTAN (remi.sultan at graviteesource.com)
  * @author GraviteeSource Team
  */
-public final class VllmEngineFactory
-  implements ModelEngineFactory<io.gravitee.singularitee.plugin.engine.vllm.VllmConfig> {
+public final class VllmEngineFactory implements ModelEngineFactory<VllmTextGenConfig> {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(VllmEngineFactory.class);
 
@@ -127,7 +126,7 @@ public final class VllmEngineFactory
 
   @Override
   public Single<ModelEngine> load(
-    ModelLoadRequest<io.gravitee.singularitee.plugin.engine.vllm.VllmConfig> request,
+    ModelLoadRequest<VllmTextGenConfig> request,
     EngineServices services
   ) {
     // The model is downloaded in Java first, then the engine is handed a directory: one cache,
@@ -159,7 +158,7 @@ public final class VllmEngineFactory
    */
   private static Single<Optional<Path>> loraDirectory(
     VllmModelResolver resolver,
-    ModelLoadRequest<io.gravitee.singularitee.plugin.engine.vllm.VllmConfig> request,
+    ModelLoadRequest<VllmTextGenConfig> request,
     Path modelDir
   ) {
     var cfg = request.config();
@@ -188,7 +187,7 @@ public final class VllmEngineFactory
    * @param loraDir      the adapter directory, or null when the model has no default adapter
    */
   ModelEngine create(
-    ModelLoadRequest<io.gravitee.singularitee.plugin.engine.vllm.VllmConfig> request,
+    ModelLoadRequest<VllmTextGenConfig> request,
     Path resolvedPath,
     Path loraDir,
     ChatTemplateRenderer renderer
@@ -220,7 +219,7 @@ public final class VllmEngineFactory
    */
   public VllmConfig engineConfig(
     String modelName,
-    io.gravitee.singularitee.plugin.engine.vllm.VllmConfig cfg,
+    VllmTextGenConfig cfg,
     Path resolvedPath,
     MemoryCheckPolicyType memoryCheckPolicy
   ) {
@@ -279,10 +278,7 @@ public final class VllmEngineFactory
    * one is resolved inside {@code repoDir} (the {@code lora_repo} download, or the model's own) and may not
    * climb out of it.
    */
-  public static Path loraDirectory(
-    io.gravitee.singularitee.plugin.engine.vllm.VllmConfig cfg,
-    Path repoDir
-  ) {
+  public static Path loraDirectory(VllmTextGenConfig cfg, Path repoDir) {
     Path path = Path.of(cfg.loraPath());
     if (path.isAbsolute()) {
       return path;
@@ -306,7 +302,7 @@ public final class VllmEngineFactory
    */
   static VllmTextGenEngine.DefaultLora defaultLora(
     String modelName,
-    io.gravitee.singularitee.plugin.engine.vllm.VllmConfig cfg,
+    VllmTextGenConfig cfg,
     Path loraDir
   ) {
     if (!cfg.hasDefaultLora()) {

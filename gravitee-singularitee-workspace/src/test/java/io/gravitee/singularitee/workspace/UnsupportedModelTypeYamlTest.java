@@ -60,7 +60,7 @@ class UnsupportedModelTypeYamlTest {
     );
 
     assertThat(result.models()).isEmpty();
-    assertThat(result.unsupportedModels())
+    assertThat(result.rejectedModels())
       .singleElement()
       .satisfies(model -> {
         assertThat(model.id()).isEqualTo("llm");
@@ -81,7 +81,7 @@ class UnsupportedModelTypeYamlTest {
       TestEngines.codecs()
     );
 
-    assertThat(result.unsupportedModels()).isEmpty();
+    assertThat(result.rejectedModels()).isEmpty();
     assertThat(result.models())
       .singleElement()
       .satisfies(model -> assertThat(model.type()).isEqualTo("llama_cpp"));
@@ -97,7 +97,7 @@ class UnsupportedModelTypeYamlTest {
     );
 
     assertThat(result.models()).isEmpty();
-    assertThat(result.unsupportedModels())
+    assertThat(result.rejectedModels())
       .singleElement()
       .satisfies(model ->
         assertThat(model.reason())
@@ -115,7 +115,7 @@ class UnsupportedModelTypeYamlTest {
       TestEngines.codecs()
     );
 
-    assertThat(result.unsupportedModels()).isEmpty();
+    assertThat(result.rejectedModels()).isEmpty();
     assertThat(result.models()).hasSize(1);
   }
 }

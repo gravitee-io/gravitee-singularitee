@@ -142,29 +142,36 @@ the platform does not ship; the platform modules (`engine-api`, `plugin-api`,
 | --- | --- |
 | `id` | The engine's name: the one `engine.<id>.enabled` and other manifests refer to. |
 | `natives` | The native libraries the engine loads, comma separated. A native library has one owner per process: two engines naming the same one fail the boot. |
+| `bindings` | The classes the engine's own classloader has to define, comma separated: one per jar that loads a native library or resolves its symbols. A copy on the platform classpath, or in the zip of an engine that is not linked to this one, fails the boot. |
 | `dependencies` | `engine:<id>`, comma separated: engines this one cannot run without. One that is not installed fails the boot. |
 | `optional` | `engine:<id>`, comma separated: engines this one uses when they are installed. |
-| `feature` | A license feature. Without it the engine's model types still parse, and loading one fails with the feature named. |
+| `feature` | A license feature. Without it the engine's model types still parse, and loading one fails with the feature named: a failed model load like any other, where an unlicensed step fails the whole workspace load. |
 
 `EnginePlugins.assemble` gives each engine a parent-first `URLClassLoader` over the platform
 classloader, named `engine:<id>`. Engines linked by `dependencies` or `optional` share one:
 GLiNER runs on ONNX Runtime and, for a ggml bundle, on llama.cpp, and a binding resolves
 native symbols only through the classloader that loaded the library, so the default
 distribution has `engine:onnx+llama-cpp+gliner` and `engine:vllm`. Nothing of an engine
-belongs in the platform's `lib/`: a class found there wins over the zip, and the assembly
-refuses to start, naming the jar.
+belongs in the platform's `lib/`: parent-first, a class found there wins over the zip. The
+assembly looks for the plugin class and for every declared binding on the platform classpath
+and refuses to start, naming the jar, so a distribution upgraded in place has to lose the
+engine jars an older version kept there.
 
 No native library is loaded at boot. `EnginePlugin.initialize` runs once, before the engine's
-first model and after the engines it requires, with the engine's classloader as thread context
-classloader. A failure there fails that engine's models and is not retried; the other engines
-keep serving. A model whose construction meets a missing class or native library (a ggml
-GLiNER bundle without the `llama-cpp` plugin) fails its own load, with the engine and its
-absent optional engines named: factories route construction through `EngineLinkage.checked`
-for that. `shutdown` runs for the initialised engines, dependants first.
+first model and after the engines it builds on (those it requires, and its optional ones that
+are installed), on an I/O thread with the engine's classloader as thread context classloader.
+A failure there fails that engine's models and is not retried; the other engines keep serving.
+A model whose construction meets a missing class or native library (a ggml GLiNER bundle
+without the `llama-cpp` plugin) fails its own load, with the engine and its absent optional
+engines named: factories route construction through `EngineLinkage.checked` for that, which
+also keeps the engine's classloader as context classloader on the scheduler thread the
+construction is deferred to. `shutdown` runs for the initialised engines, dependants first,
+once the model registry has closed their models.
 
-Rules enforced at boot: two engines serving one model type fail, a required engine that is not
-installed fails, a cycle between engines fails, and `engine.<id>.enabled: false` removes an
-engine as if its zip were absent.
+Rules enforced at boot: two engines serving one model type fail, an engine declaring a core
+model type fails, a required engine that is not installed fails, a cycle between engines
+fails, and `engine.<id>.enabled: false` removes an engine as if its zip were absent (the
+plugin registry leaves it out, as it does for a step).
 
 ## Workspaces
 

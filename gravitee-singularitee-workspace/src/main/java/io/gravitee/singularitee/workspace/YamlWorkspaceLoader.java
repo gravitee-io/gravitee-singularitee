@@ -163,11 +163,11 @@ public final class YamlWorkspaceLoader {
     var remotes = parseRemotes(root);
 
     LOGGER.info(
-      "Workspace loaded: {} local model(s), {} remote model(s), {} client-local model(s), {} unsupported model(s), {} pipeline(s), {} remote endpoint(s)",
+      "Workspace loaded: {} local model(s), {} remote model(s), {} client-local model(s), {} rejected model(s), {} pipeline(s), {} remote endpoint(s)",
       modelSplit.local().size(),
       modelSplit.remote().size(),
       modelSplit.clientLocal().size(),
-      modelSplit.unsupported().size(),
+      modelSplit.rejected().size(),
       pipelines.size(),
       remotes.size()
     );
@@ -178,7 +178,7 @@ public final class YamlWorkspaceLoader {
       modelSplit.remote(),
       modelSplit.clientLocal(),
       remotes,
-      modelSplit.unsupported()
+      modelSplit.rejected()
     );
   }
 
@@ -191,7 +191,7 @@ public final class YamlWorkspaceLoader {
    * @param remoteModels       remote model definitions (proxies to another Singularitee)
    * @param clientLocalModels  client-local model definitions (pure-Java, in-process engines)
    * @param remotes            remote endpoint definitions keyed by server ID
-   * @param unsupportedModels  models whose type no engine of this process serves
+   * @param rejectedModels     models no engine of this process can build a load request for
    */
   public record WorkspaceRequests(
     String name,
@@ -200,21 +200,22 @@ public final class YamlWorkspaceLoader {
     List<WorkspaceDefinition.ModelDefinition> remoteModels,
     List<ClientLocalModelData> clientLocalModels,
     java.util.Map<String, WorkspaceDefinition.RemoteEndpoint> remotes,
-    List<UnsupportedModel> unsupportedModels
+    List<RejectedModel> rejectedModels
   ) {}
 
   /**
-   * A model whose {@code type:} names neither a core type nor a type an engine of this
-   * process declares: a misspelling, or the type of an engine this distribution does not
-   * carry. Reported rather than dropped, so that a server counts it as a model that failed
+   * A model entry that yields no load request: its {@code type:} is missing or names neither
+   * a core type nor a type an engine of this process declares (a misspelling, or the type of
+   * an engine this distribution does not carry), or the codec of its type refuses its engine
+   * block. Reported rather than dropped, so that a server counts it as a model that failed
    * to load.
    *
    * @param id     the model's logical id
    * @param name   the model's name, as declared
-   * @param type   the declared type
-   * @param reason the refusal, naming the types this process does serve
+   * @param type   the declared type, {@code null} when the entry declares none
+   * @param reason the refusal: the types this process serves, or what the codec refused
    */
-  public record UnsupportedModel(String id, String name, String type, String reason) {}
+  public record RejectedModel(String id, String name, String type, String reason) {}
 
   /**
    * A client-local model definition ({@code regex} or
@@ -237,7 +238,7 @@ public final class YamlWorkspaceLoader {
     List<ModelLoadRequest<?>> local,
     List<WorkspaceDefinition.ModelDefinition> remote,
     List<ClientLocalModelData> clientLocal,
-    List<UnsupportedModel> unsupported
+    List<RejectedModel> rejected
   ) {}
 
   private static ModelSplit parseModels(
@@ -252,40 +253,61 @@ public final class YamlWorkspaceLoader {
     List<ModelLoadRequest<?>> local = new ArrayList<>();
     List<WorkspaceDefinition.ModelDefinition> remote = new ArrayList<>();
     List<ClientLocalModelData> clientLocal = new ArrayList<>();
-    List<UnsupportedModel> unsupported = new ArrayList<>();
+    List<RejectedModel> rejected = new ArrayList<>();
 
     for (ModelDefinition m : root.models()) {
-      // Outside the try: a bad task or modality slug fails the workspace rather than
-      // quietly dropping the model, since the value is what callers route on.
+      // A bad task or modality slug fails the workspace rather than rejecting the model,
+      // since the value is what callers route on.
       Publication.validatedTask(m.id(), m.task());
       Publication.validatedModalities(m.id(), m.modalities());
-      try {
-        var coreType = CoreModelType.find(m.type());
-        if (coreType.isEmpty()) {
-          String type = engineType(m);
-          ModelConfigCodec<?> codec = modelCodecs.get(type);
-          if (codec == null) {
-            unsupported.add(unsupportedModel(m, modelCodecs));
-          } else {
-            local.add(toModelLoadRequest(m, type, codec, codecContext));
-          }
-        } else if (coreType.get().isRemote()) {
-          remote.add(m);
-          LOGGER.info(
-            "Remote model declared: id='{}', type='{}', server='{}'",
-            m.id(),
-            m.type(),
-            m.server()
-          );
-        } else {
-          clientLocal.add(new ClientLocalModelData(m));
-          LOGGER.info("Client-local model declared: id='{}', type='{}'", m.id(), m.type());
-        }
-      } catch (Exception e) {
-        LOGGER.warn("Skipping model '{}': {}", m.name(), e.getMessage());
+      var coreType = CoreModelType.find(m.type());
+      if (coreType.isEmpty()) {
+        engineModel(m, codecContext, modelCodecs, local, rejected);
+      } else if (coreType.get().isRemote()) {
+        remote.add(m);
+        LOGGER.info(
+          "Remote model declared: id='{}', type='{}', server='{}'",
+          m.id(),
+          m.type(),
+          m.server()
+        );
+      } else {
+        clientLocal.add(new ClientLocalModelData(m));
+        LOGGER.info("Client-local model declared: id='{}', type='{}'", m.id(), m.type());
       }
     }
-    return new ModelSplit(local, remote, clientLocal, unsupported);
+    return new ModelSplit(local, remote, clientLocal, rejected);
+  }
+
+  /**
+   * Adds the load request of an engine-backed model to {@code local}, or the entry to
+   * {@code rejected} when no request can be built for it.
+   */
+  private static void engineModel(
+    ModelDefinition m,
+    ModelCodecContext codecContext,
+    Map<String, ModelConfigCodec<?>> modelCodecs,
+    List<ModelLoadRequest<?>> local,
+    List<RejectedModel> rejected
+  ) {
+    if (m.type() == null || m.type().isBlank()) {
+      rejected.add(rejectedModel(m, "Missing model type. " + supportedTypes(modelCodecs)));
+      return;
+    }
+    String type = m.type().toLowerCase(Locale.ENGLISH);
+    ModelConfigCodec<?> codec = modelCodecs.get(type);
+    if (codec == null) {
+      rejected.add(
+        rejectedModel(m, "Unsupported model type: " + m.type() + ". " + supportedTypes(modelCodecs))
+      );
+      return;
+    }
+    try {
+      local.add(toModelLoadRequest(m, type, codec, codecContext));
+    } catch (RuntimeException e) {
+      // The codec is engine code: a block it refuses is a model that cannot load.
+      rejected.add(rejectedModel(m, e.getMessage() != null ? e.getMessage() : e.toString()));
+    }
   }
 
   /** Drops nulls and blanks from a marker list; the first survivor is the primary marker. */
@@ -298,26 +320,15 @@ public final class YamlWorkspaceLoader {
         .toList();
   }
 
-  /** The engine model type an entry declares, as engines name it. */
-  private static String engineType(ModelDefinition m) {
-    if (m.type() == null || m.type().isBlank()) {
-      throw new IllegalArgumentException("Model type cannot be null or blank");
-    }
-    return m.type().toLowerCase(Locale.ENGLISH);
+  private static RejectedModel rejectedModel(ModelDefinition m, String reason) {
+    return new RejectedModel(m.id(), m.name(), m.type(), reason);
   }
 
-  private static UnsupportedModel unsupportedModel(
-    ModelDefinition m,
-    Map<String, ModelConfigCodec<?>> modelCodecs
-  ) {
+  /** The model types this process serves, core and engine, as a refusal names them. */
+  private static String supportedTypes(Map<String, ModelConfigCodec<?>> modelCodecs) {
     var supported = new TreeSet<>(modelCodecs.keySet());
     supported.addAll(CoreModelType.names());
-    return new UnsupportedModel(
-      m.id(),
-      m.name(),
-      m.type(),
-      "Unsupported model type: " + m.type() + ". Supported types: " + String.join(", ", supported)
-    );
+    return "Supported types: " + String.join(", ", supported);
   }
 
   /**

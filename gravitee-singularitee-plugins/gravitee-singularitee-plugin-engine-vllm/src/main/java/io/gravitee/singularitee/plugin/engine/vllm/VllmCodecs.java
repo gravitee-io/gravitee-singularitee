@@ -40,13 +40,13 @@ final class VllmCodecs {
   private VllmCodecs() {}
 
   /** {@code type: vllm}: the {@code vllm:} block. */
-  static VllmConfig textGeneration(
+  static VllmTextGenConfig textGeneration(
     String modelId,
     Map<String, Object> blocks,
     ModelCodecContext ctx
   ) {
     VllmDef d = ModelBlocks.bind(blocks, VLLM, VllmDef.class);
-    return d == null ? VllmConfig.getDefaultInstance() : toVllm(d);
+    return d == null ? VllmTextGenConfig.getDefaultInstance() : toVllm(d);
   }
 
   /** {@code type: vllm_decision}: the {@code vllm_decision:} block. */
@@ -138,7 +138,7 @@ final class VllmCodecs {
       "",
       d.prompt() != null ? d.prompt().prefill() : null,
       d.temperatures(),
-      d.vllm() != null ? toVllm(d.vllm()) : VllmConfig.getDefaultInstance()
+      d.vllm() != null ? toVllm(d.vllm()) : VllmTextGenConfig.getDefaultInstance()
     );
   }
 
@@ -177,8 +177,8 @@ final class VllmCodecs {
   }
 
   /** The {@code vllm:} engine block as engine configuration. */
-  private static VllmConfig toVllm(VllmDef d) {
-    var b = VllmConfig.newBuilder();
+  private static VllmTextGenConfig toVllm(VllmDef d) {
+    var b = VllmTextGenConfig.newBuilder();
     if (d.dtype() != null && !d.dtype().isBlank()) b.setDtype(d.dtype());
     if (d.maxModelLen() > 0) b.setMaxModelLen(d.maxModelLen());
     if (d.maxNumSeqs() > 0) b.setMaxNumSeqs(d.maxNumSeqs());

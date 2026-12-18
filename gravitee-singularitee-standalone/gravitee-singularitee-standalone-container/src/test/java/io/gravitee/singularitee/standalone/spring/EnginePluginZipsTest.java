@@ -18,10 +18,18 @@ package io.gravitee.singularitee.standalone.spring;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.gravitee.plugin.core.api.Plugin;
 import io.gravitee.singularitee.plugin.api.EnginePlugins;
+import io.gravitee.singularitee.plugin.api.EngineServices;
 import io.gravitee.singularitee.plugin.api.StepPluginRegistry;
+import io.gravitee.singularitee.workspace.CoreModelType;
+import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -52,18 +60,48 @@ class EnginePluginZipsTest {
     new Binding("io.gravitee.vllm.engine.VllmEngine", "vllm")
   );
 
+  private static final Path ZIPS = Path.of("target", "test-plugins");
+
+  private static final EngineServices SERVICES = new EngineServices(
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  );
+
+  private static StepPluginRegistry registry;
   private static EnginePlugins engines;
 
   @BeforeAll
   static void assembleTheStagedZips() {
-    Path zips = Path.of("target", "test-plugins");
-    var registry = StepPluginRegistry.bootstrap(zips, zips.resolveSibling("test-plugins-work"));
-    engines = EnginePlugins.assemble(
-      registry.registry().plugins(EnginePlugins.ENGINE_TYPE),
-      EnginePluginZipsTest.class.getClassLoader(),
+    registry = StepPluginRegistry.bootstrap(ZIPS, ZIPS.resolveSibling("test-plugins-work"));
+    engines = assemble(registry, EnginePluginZipsTest.class.getClassLoader());
+  }
+
+  private static EnginePlugins assemble(StepPluginRegistry plugins, ClassLoader platform) {
+    return EnginePlugins.assemble(
+      plugins.registry().plugins(EnginePlugins.ENGINE_TYPE),
+      platform,
       feature -> true,
-      plugin -> true
+      Set.copyOf(CoreModelType.names()),
+      SERVICES
     );
+  }
+
+  /** A jar the zip of {@code engine} carries, by the start of its file name. */
+  private static URL jarOf(String engine, String name) {
+    return registry
+      .registry()
+      .plugins(EnginePlugins.ENGINE_TYPE)
+      .stream()
+      .filter(plugin -> plugin.id().equals(engine))
+      .flatMap(plugin -> Arrays.stream(plugin.dependencies()))
+      .filter(jar -> jar.getPath().contains("/" + name))
+      .findFirst()
+      .orElseThrow();
   }
 
   /** The loader that defined the engine serving {@code type}: its codec is a lambda of it. */
@@ -106,6 +144,75 @@ class EnginePluginZipsTest {
       assertThat(Class.forName(binding.className(), false, loader).getClassLoader())
         .as("the zip serving %s carries %s", binding.modelType(), binding.className())
         .isSameAs(loader);
+    }
+  }
+
+  @Test
+  void every_engine_declares_the_bindings_its_class_loader_has_to_define() {
+    assertThat(registry.registry().plugins(EnginePlugins.ENGINE_TYPE))
+      .hasSize(4)
+      .allSatisfy(plugin ->
+        assertThat(plugin.manifest().properties().get("bindings"))
+          .as("bindings of engine plugin %s", plugin.id())
+          .isNotBlank()
+      );
+  }
+
+  @Test
+  void a_binding_jar_left_in_lib_fails_the_assembly_naming_the_jar() throws IOException {
+    // The class path of a distribution upgraded in place: lib/ still holds the jar of a
+    // binding that now ships in an engine zip.
+    URL staleJar = jarOf("llama-cpp", "llamaj.cpp-");
+    try (
+      var platform = new URLClassLoader(
+        "platform",
+        new URL[] { staleJar },
+        EnginePluginZipsTest.class.getClassLoader()
+      )
+    ) {
+      assertThatThrownBy(() -> assemble(registry, platform))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("Plugin 'llama-cpp'")
+        .hasMessageContaining("io.gravitee.llama.cpp.LlamaModel")
+        .hasMessageContaining(staleJar.getPath())
+        .hasMessageContaining("remove it from lib/");
+    }
+  }
+
+  @Test
+  void an_engine_switched_off_by_configuration_is_left_out_by_the_registry() {
+    System.setProperty("engine.vllm.enabled", "false");
+    try {
+      var plugins = StepPluginRegistry.bootstrap(
+        ZIPS,
+        ZIPS.resolveSibling("test-plugins-work-vllm-off")
+      );
+
+      assertThat(plugins.registry().plugins(EnginePlugins.ENGINE_TYPE))
+        .extracting(Plugin::id)
+        .containsExactlyInAnyOrder("llama-cpp", "onnx", "gliner");
+      assertThat(assemble(plugins, EnginePluginZipsTest.class.getClassLoader()).types())
+        .contains("llama_cpp", "onnx_classifier", "gliner_ner")
+        .doesNotContain("vllm", "vllm_decision");
+    } finally {
+      System.clearProperty("engine.vllm.enabled");
+    }
+  }
+
+  @Test
+  void switching_off_an_engine_another_one_requires_fails_the_assembly() {
+    System.setProperty("engine.onnx.enabled", "false");
+    try {
+      var plugins = StepPluginRegistry.bootstrap(
+        ZIPS,
+        ZIPS.resolveSibling("test-plugins-work-onnx-off")
+      );
+
+      assertThatThrownBy(() -> assemble(plugins, EnginePluginZipsTest.class.getClassLoader()))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("'gliner' requires engine plugin 'onnx'");
+    } finally {
+      System.clearProperty("engine.onnx.enabled");
     }
   }
 

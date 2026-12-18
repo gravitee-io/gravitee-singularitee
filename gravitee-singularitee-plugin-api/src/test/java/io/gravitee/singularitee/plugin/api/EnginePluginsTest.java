@@ -30,6 +30,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,6 +79,11 @@ class EnginePluginsTest {
       }
       return super.loadClass(name, resolve);
     }
+
+    @Override
+    public URL getResource(String name) {
+      return name.startsWith(FIXTURES.replace('.', '/')) ? null : super.getResource(name);
+    }
   }
 
   private record Dependency(String type, String id) implements PluginDependency {
@@ -106,12 +114,17 @@ class EnginePluginsTest {
     }
 
     EngineZip optional(String entries) {
-      properties.put(EnginePlugins.OPTIONAL_KEY, entries);
+      properties.put(EngineManifest.OPTIONAL_KEY, entries);
       return this;
     }
 
     EngineZip natives(String libraries) {
-      properties.put(EnginePlugins.NATIVES_KEY, libraries);
+      properties.put(EngineManifest.NATIVES_KEY, libraries);
+      return this;
+    }
+
+    EngineZip bindings(String classes) {
+      properties.put(EngineManifest.BINDINGS_KEY, classes);
       return this;
     }
 
@@ -222,7 +235,8 @@ class EnginePluginsTest {
       List.of(plugins),
       new Platform(),
       feature -> true,
-      plugin -> true
+      Set.of(),
+      SERVICES
     );
   }
 
@@ -321,18 +335,6 @@ class EnginePluginsTest {
   }
 
   @Test
-  void a_disabled_engine_plugin_is_left_out() {
-    var engines = EnginePlugins.assemble(
-      List.of(zip("alpha", ALPHA), zip("beta", BETA)),
-      new Platform(),
-      feature -> true,
-      plugin -> !plugin.id().equals("beta")
-    );
-
-    assertThat(engines.types()).containsExactly("alpha");
-  }
-
-  @Test
   void plugins_of_another_type_are_ignored() {
     var engines = assemble(zip("alpha", ALPHA), zip("break", "not.loaded.Step").type("step"));
 
@@ -345,6 +347,22 @@ class EnginePluginsTest {
       .isInstanceOf(IllegalStateException.class)
       .hasMessageContaining("Model type 'alpha'")
       .hasMessageContaining("alpha and alpha-again");
+  }
+
+  @Test
+  void an_engine_declaring_a_core_model_type_fails_the_assembly() {
+    assertThatThrownBy(() ->
+      EnginePlugins.assemble(
+        List.of(zip("alpha", ALPHA), zip("beta", BETA)),
+        new Platform(),
+        feature -> true,
+        Set.of("beta"),
+        SERVICES
+      )
+    )
+      .isInstanceOf(IllegalStateException.class)
+      .hasMessageContaining("Model type 'beta' of engine 'beta'")
+      .hasMessageContaining("core model type");
   }
 
   @Test
@@ -363,9 +381,9 @@ class EnginePluginsTest {
       List.of(zip("alpha", ALPHA).feature("gold"), zip("beta", BETA)),
       new Platform(),
       feature -> false,
-      plugin -> true
+      Set.of(),
+      SERVICES
     );
-    engines.bind(SERVICES);
 
     assertThat(engines.codecs()).containsOnlyKeys("alpha", "beta");
     assertThat(engines.types()).containsExactly("beta");
@@ -381,7 +399,6 @@ class EnginePluginsTest {
   @Test
   void an_engine_is_initialised_before_its_first_model_with_its_loader_as_context() {
     var engines = assemble(zip("alpha", ALPHA), zip("beta", BETA));
-    engines.bind(SERVICES);
     ClassLoader context = Thread.currentThread().getContextClassLoader();
     assertThat(EngineJournal.EVENTS).isEmpty();
 
@@ -397,9 +414,40 @@ class EnginePluginsTest {
   }
 
   @Test
+  void a_model_built_on_another_thread_keeps_the_loader_of_its_engine_as_context()
+    throws Exception {
+    // The worker exists before any engine does, so its own context is the caller's.
+    ExecutorService worker = Executors.newSingleThreadExecutor();
+    try {
+      worker.submit(() -> {}).get(10, TimeUnit.SECONDS);
+      EngineJournal.BUILDERS.put("alpha", worker);
+      var engines = assemble(zip("alpha", ALPHA));
+
+      assertThat(failureOf(engines, "alpha")).isEqualTo("built alpha");
+
+      assertThat(EngineJournal.EVENTS).containsExactly(
+        "alpha.initialize@engine:alpha",
+        "alpha.load@engine:alpha",
+        "alpha.build@engine:alpha"
+      );
+    } finally {
+      worker.shutdownNow();
+    }
+  }
+
+  @Test
+  void an_engine_is_initialised_off_the_thread_that_asks_for_the_model() {
+    var engines = assemble(zip("alpha", ALPHA));
+
+    assertThat(failureOf(engines, "alpha")).isEqualTo("built alpha");
+
+    assertThat(EngineJournal.EVENTS).contains("alpha.initialize@engine:alpha");
+    assertThat(EngineJournal.THREADS).doesNotContain(Thread.currentThread());
+  }
+
+  @Test
   void the_engines_an_engine_builds_on_are_initialised_first() {
     var engines = assemble(zip("alpha", ALPHA), zip("beta", BETA).requires("alpha"));
-    engines.bind(SERVICES);
 
     assertThat(failureOf(engines, "beta")).isEqualTo("built beta");
 
@@ -418,7 +466,6 @@ class EnginePluginsTest {
       zip("beta", BETA).requires("alpha"),
       zip("gamma", GAMMA)
     );
-    engines.bind(SERVICES);
 
     assertThat(failureOf(engines, "alpha"))
       .contains("Engine 'alpha' failed to initialize")
@@ -437,7 +484,6 @@ class EnginePluginsTest {
   void an_optional_engine_that_fails_to_initialise_leaves_its_dependant_serving() {
     EngineJournal.FAILING.add("alpha");
     var engines = assemble(zip("alpha", ALPHA), zip("beta", BETA).optional("engine:alpha"));
-    engines.bind(SERVICES);
 
     assertThat(failureOf(engines, "beta")).isEqualTo("built beta");
   }
@@ -446,11 +492,11 @@ class EnginePluginsTest {
   void a_class_missing_at_load_fails_the_model_and_names_the_absent_optional_engines() {
     EngineJournal.UNLINKED.add("alpha");
     var engines = assemble(zip("alpha", ALPHA).optional("engine:ghost"), zip("beta", BETA));
-    engines.bind(SERVICES);
 
     engines
       .load(request("alpha"))
       .test()
+      .awaitDone(10, TimeUnit.SECONDS)
       .assertError(
         e ->
           e instanceof IllegalStateException &&
@@ -465,7 +511,6 @@ class EnginePluginsTest {
   void a_class_missing_on_another_thread_fails_the_model_instead_of_leaving_it_pending() {
     EngineJournal.UNLINKED_LATER.add("alpha");
     var engines = assemble(zip("alpha", ALPHA).optional("engine:ghost"));
-    engines.bind(SERVICES);
 
     engines
       .load(request("alpha"))
@@ -491,7 +536,8 @@ class EnginePluginsTest {
         List.of(zip("alpha", ALPHA)),
         platformWithTheEngine,
         feature -> true,
-        plugin -> true
+        Set.of(),
+        SERVICES
       )
     )
       .isInstanceOf(IllegalStateException.class)
@@ -501,13 +547,56 @@ class EnginePluginsTest {
   }
 
   @Test
+  void a_binding_also_on_the_platform_class_path_fails_the_assembly() {
+    // The platform loader of the test serves the journal, like a lib/ that still holds the
+    // jar of a binding: parent-first, the copy in the zip would never be read.
+    String binding = EngineJournal.class.getName();
+
+    assertThatThrownBy(() -> assemble(zip("alpha", ALPHA).bindings(ALPHA + ", " + binding)))
+      .isInstanceOf(IllegalStateException.class)
+      .hasMessageContaining("Plugin 'alpha'")
+      .hasMessageContaining(binding)
+      .hasMessageContaining("is on the platform class path")
+      .hasMessageContaining("test-classes");
+  }
+
+  @Test
+  void a_binding_its_zip_does_not_carry_fails_the_assembly() {
+    assertThatThrownBy(() -> assemble(zip("alpha", ALPHA).bindings("binding.not.Shipped")))
+      .isInstanceOf(IllegalStateException.class)
+      .hasMessageContaining("Plugin 'alpha'")
+      .hasMessageContaining("binding.not.Shipped")
+      .hasMessageContaining("does not carry");
+  }
+
+  @Test
+  void a_binding_two_class_loaders_carry_fails_the_assembly() {
+    // Every fixture zip is the same directory of classes, so an engine that is not linked to
+    // alpha carries alpha's binding too, in a class loader of its own.
+    assertThatThrownBy(() -> assemble(zip("alpha", ALPHA).bindings(ALPHA), zip("beta", BETA)))
+      .isInstanceOf(IllegalStateException.class)
+      .hasMessageContaining(ALPHA)
+      .hasMessageContaining("'alpha'")
+      .hasMessageContaining("engine:beta");
+  }
+
+  @Test
+  void linked_engines_carry_their_bindings_in_the_class_loader_they_share() {
+    var engines = assemble(
+      zip("alpha", ALPHA).bindings(ALPHA),
+      zip("beta", BETA).requires("alpha").bindings(BETA)
+    );
+
+    assertThat(engines.types()).containsExactly("alpha", "beta");
+  }
+
+  @Test
   void shutdown_reaches_the_initialised_engines_dependants_first() {
     var engines = assemble(
       zip("alpha", ALPHA),
       zip("beta", BETA).requires("alpha"),
       zip("gamma", GAMMA)
     );
-    engines.bind(SERVICES);
     failureOf(engines, "beta");
     EngineJournal.EVENTS.clear();
 
@@ -552,7 +641,10 @@ class EnginePluginsTest {
 
   @Test
   void model_types_are_collected_in_order_with_their_codecs() {
-    var engines = EnginePlugins.of(List.of(new StubEngine("a", "b"), new StubEngine("c")));
+    var engines = EnginePlugins.of(
+      List.of(new StubEngine("a", "b"), new StubEngine("c")),
+      SERVICES
+    );
 
     assertThat(engines.types()).containsExactly("a", "b", "c");
     assertThat(engines.codecs()).containsOnlyKeys("a", "b", "c");
@@ -562,7 +654,7 @@ class EnginePluginsTest {
   @Test
   void two_engines_serving_one_type_fail_the_assembly() {
     assertThatThrownBy(() ->
-      EnginePlugins.of(List.of(new StubEngine("a"), new StubEngine("b", "a")))
+      EnginePlugins.of(List.of(new StubEngine("a"), new StubEngine("b", "a")), SERVICES)
     )
       .isInstanceOf(IllegalStateException.class)
       .hasMessageContaining("'a'")
@@ -573,12 +665,12 @@ class EnginePluginsTest {
   void a_model_loads_through_the_factory_of_its_type() {
     var first = new StubEngine("a");
     var second = new StubEngine("b");
-    var engines = EnginePlugins.of(List.of(first, second));
-    engines.bind(SERVICES);
+    var engines = EnginePlugins.of(List.of(first, second), SERVICES);
 
     engines
       .load(request("b"))
       .test()
+      .awaitDone(10, TimeUnit.SECONDS)
       .assertError(e -> e instanceof IllegalStateException && e.getMessage().equals("built b"));
 
     assertThat(first.loaded).isEmpty();
@@ -589,8 +681,7 @@ class EnginePluginsTest {
 
   @Test
   void a_type_no_engine_serves_is_refused() {
-    var engines = EnginePlugins.of(List.of(new StubEngine("a")));
-    engines.bind(SERVICES);
+    var engines = EnginePlugins.of(List.of(new StubEngine("a")), SERVICES);
 
     engines
       .load(request("zzz"))
@@ -603,10 +694,13 @@ class EnginePluginsTest {
   }
 
   @Test
-  void nothing_loads_before_the_services_are_bound() {
-    var engines = EnginePlugins.of(List.of(new StubEngine("a")));
-
-    engines.load(request("a")).test().assertError(IllegalStateException.class);
+  void engines_are_assembled_with_the_services_of_the_core() {
+    assertThatThrownBy(() -> EnginePlugins.of(List.of(new StubEngine("a")), null)).isInstanceOf(
+      NullPointerException.class
+    );
+    assertThatThrownBy(() ->
+      EnginePlugins.assemble(List.of(), new Platform(), feature -> true, Set.of(), null)
+    ).isInstanceOf(NullPointerException.class);
   }
 
   @Test

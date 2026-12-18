@@ -144,6 +144,9 @@ class ExamplesWorkspaceTest {
     assertThat(publishesNothing)
       .as("%s declares neither a model nor a pipeline; it would publish nothing", yaml)
       .isFalse();
+    assertThat(requests.rejectedModels())
+      .as("%s declares a model no engine can load", yaml)
+      .isEmpty();
   }
 
   /**

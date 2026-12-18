@@ -40,8 +40,8 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class VllmDefaultLoraTest {
 
-  private static VllmConfig.Builder lora(String path) {
-    return VllmConfig.newBuilder().setEnableLora(true).setLoraPath(path);
+  private static VllmTextGenConfig.Builder lora(String path) {
+    return VllmTextGenConfig.newBuilder().setEnableLora(true).setLoraPath(path);
   }
 
   private static Path adapter(Path dir, int rank) throws IOException {
@@ -73,7 +73,9 @@ class VllmDefaultLoraTest {
 
   @Test
   void no_lora_path_means_no_default_adapter() {
-    assertThat(VllmEngineFactory.defaultLora("m", VllmConfig.getDefaultInstance(), null)).isNull();
+    assertThat(
+      VllmEngineFactory.defaultLora("m", VllmTextGenConfig.getDefaultInstance(), null)
+    ).isNull();
   }
 
   @Test
@@ -94,7 +96,7 @@ class VllmDefaultLoraTest {
 
   @Test
   void enable_lora_is_required(@TempDir Path tmp) throws IOException {
-    var cfg = VllmConfig.newBuilder().setLoraPath("adapter").build();
+    var cfg = VllmTextGenConfig.newBuilder().setLoraPath("adapter").build();
 
     assertThatThrownBy(() ->
       VllmEngineFactory.defaultLora("m", cfg, adapter(tmp.resolve("adapter"), 16))

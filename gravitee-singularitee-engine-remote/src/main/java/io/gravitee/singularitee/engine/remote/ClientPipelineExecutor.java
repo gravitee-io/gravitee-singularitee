@@ -211,8 +211,8 @@ public final class ClientPipelineExecutor {
       "Loaded workspace '{}': {} local model(s), {} remote model(s), {} pipeline(s), {} remote endpoint(s)",
       ws.name(),
       // An engine-backed model is not served by a client: it has no engine, so the loader
-      // reports the entry as unsupported.
-      ws.models().size() + ws.unsupportedModels().size(),
+      // reports the entry as rejected.
+      ws.models().size() + ws.rejectedModels().size(),
       ws.remoteModels().size(),
       ws.pipelines().size(),
       ws.remotes().size()
@@ -266,7 +266,6 @@ public final class ClientPipelineExecutor {
       plugins.loaders(),
       loader(),
       feature -> false,
-      plugin -> true,
       services
     );
     factory.addExecutors(assembled.executors());

@@ -188,7 +188,7 @@ Presentation only: the model and the wire see these names, while internal identi
 | Key | Default | Env var | Purpose |
 | --- | --- | --- | --- |
 | `plugins.path` | `${gravitee.home}/plugins` | `GRAVITEE_PLUGINS_PATH` | Directory whose plugin zips are loaded as gravitee plugins by the node's plugin registry (parent-first classloading): the steps and the engines. The thirteen core steps must be present or startup fails; an engine that is absent serves no model type. |
-| `plugins.workDir` | `<plugins.path>/.work` | `GRAVITEE_PLUGINS_WORKDIR` | Where plugin zips are extracted. |
+| `plugins.workDir` | `<plugins.path>/.work` | `GRAVITEE_PLUGINS_WORKDIR` | Where plugin zips are extracted. Every zip is extracted again at each start, the engine zips with their inference libraries included, so the directory has to be writable and a start pays that copy. |
 | `step.<id>.enabled` | `true` | `GRAVITEE_STEP_<ID>_ENABLED` | Switch off a step plugin by its manifest id (for example `step.route.enabled: false`). |
 | `step-decorator.<id>.enabled` | `true` | `-D` or `gravitee.yml` key | The same switch for a step decorator plugin, by its manifest id. The key is `<plugin type>.<id>.enabled`. |
 | `engine.<id>.enabled` | `true` | `GRAVITEE_ENGINE_<ID>_ENABLED` | Switch off an engine plugin by its manifest id (`llama-cpp`, `onnx`, `gliner`, `vllm`): its model types become unsupported. Switching off an engine another one requires (`onnx` for `gliner`) fails startup. An id keeps its hyphen in the variable name (`GRAVITEE_ENGINE_LLAMA-CPP_ENABLED`), which a shell `export` rejects: pass it through `env`, a container environment, `-D` or `gravitee.yml`. |

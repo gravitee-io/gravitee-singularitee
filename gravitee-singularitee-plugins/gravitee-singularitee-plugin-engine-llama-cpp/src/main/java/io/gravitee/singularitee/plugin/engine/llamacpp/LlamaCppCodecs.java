@@ -200,7 +200,7 @@ final class LlamaCppCodecs {
     if (d.eagle3Path() != null && !d.eagle3Path().isBlank()) b.setEagle3Path(d.eagle3Path());
     if (d.speculative() != null) {
       var s = d.speculative();
-      var sb = SpeculativeConfig.newBuilder();
+      var sb = LlamaCppSpeculativeConfig.newBuilder();
       if (s.nDraft() > 0) sb.setNDraft(s.nDraft());
       if (s.draftMin() > 0) sb.setDraftMin(s.draftMin());
       if (s.pMin() > 0) sb.setPMin(s.pMin());

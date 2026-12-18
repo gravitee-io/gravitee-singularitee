@@ -20,7 +20,7 @@ package io.gravitee.singularitee.plugin.engine.llamacpp;
  *
  * <p>Plain configuration, never on the wire. Numeric zero means "engine default".
  */
-public record SpeculativeConfig(
+public record LlamaCppSpeculativeConfig(
   int nDraft,
   int draftMin,
   float pMin,
@@ -81,8 +81,8 @@ public record SpeculativeConfig(
       return this;
     }
 
-    public SpeculativeConfig build() {
-      return new SpeculativeConfig(nDraft, draftMin, pMin, temperature, topK, topP, seed);
+    public LlamaCppSpeculativeConfig build() {
+      return new LlamaCppSpeculativeConfig(nDraft, draftMin, pMin, temperature, topK, topP, seed);
     }
   }
 }

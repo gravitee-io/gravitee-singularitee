@@ -69,7 +69,7 @@ public record VllmDecisionConfig(
   String promptTemplate,
   String prefill,
   Map<String, Float> temperatures,
-  VllmConfig vllm
+  VllmTextGenConfig vllm
 ) {
   /** The family that scores any causal model on label codes. */
   public static final String FAMILY_CUSTOM = "custom";

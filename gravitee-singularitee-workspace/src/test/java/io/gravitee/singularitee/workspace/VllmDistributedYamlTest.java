@@ -17,7 +17,7 @@ package io.gravitee.singularitee.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.gravitee.singularitee.plugin.engine.vllm.VllmConfig;
+import io.gravitee.singularitee.plugin.engine.vllm.VllmTextGenConfig;
 import io.gravitee.singularitee.plugin.test.TestStepPlugins;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -37,7 +37,7 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class VllmDistributedYamlTest {
 
-  private static VllmConfig load(Path tmp, String... vllmEntries) throws IOException {
+  private static VllmTextGenConfig load(Path tmp, String... vllmEntries) throws IOException {
     Path workspace = tmp.resolve("workspace.yaml");
     var yaml = new StringBuilder(
       """
@@ -64,7 +64,7 @@ class VllmDistributedYamlTest {
       TestEngines.codecs()
     );
     assertThat(result.models()).hasSize(1);
-    return (VllmConfig) result.models().get(0).config();
+    return (VllmTextGenConfig) result.models().get(0).config();
   }
 
   @Test

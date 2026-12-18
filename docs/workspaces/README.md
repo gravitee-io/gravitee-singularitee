@@ -212,7 +212,6 @@ than globbing a folder that holds several.
 | Error | Trigger |
 | --- | --- |
 | `Workspace file missing top-level 'workspace:' key` | No `workspace:` root. |
-| `Unsupported model type: ...` | `type:` names neither a core type nor a type an engine of this server serves. Not thrown: the model counts as a failed load, logged at WARN, fatal only under `ai.workspace.strict`. |
 | `'<id>' declares unknown task '...'` / `unknown modality '...'` | `task:` or `modalities:` outside the closed sets. |
 | `Invalid step id '...'` | A step id that is not a valid Jinja identifier. |
 | `prompt.template_id, prompt.template_file and prompt.template are mutually exclusive` | More than one prompt source on a step. |
@@ -222,6 +221,15 @@ than globbing a folder that holds several.
 | `Refusing template file '...': resolves outside <dir>` | A template's `file:` escaping its base directory. |
 | `Step '<id>': refusing template_file '...': resolves outside <dir>` | An `infer` step's `prompt.template_file` escaping its base directory. |
 | `Refusing include '...': resolves outside <dir>` | An `includes:` entry escaping its folder. |
+
+**Rejected models.** A model entry the loader cannot turn into a load request is not thrown:
+it counts as a model that failed to load, like the failures below.
+
+| Reason logged | Trigger |
+| --- | --- |
+| `Missing model type. Supported types: ...` | The entry has no `type:`. |
+| `Unsupported model type: ... Supported types: ...` | `type:` names neither a core type nor a type an engine of this server serves. |
+| `<block>: ...` (for example `llama_cpp: ...`) | The engine of the type refuses its block: a value of the wrong kind, a missing required key. |
 
 **Load failures are not fatal.** A model whose files cannot be resolved (wrong repo, wrong
 `path`) is logged as `failed to load` by `WorkspaceLoaderComponent` and the server comes up

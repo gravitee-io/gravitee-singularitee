@@ -62,6 +62,7 @@ import io.gravitee.singularitee.standalone.node.SingulariteeNode;
 import io.gravitee.singularitee.standalone.vertx.GrpcServerComponent;
 import io.gravitee.singularitee.standalone.vertx.HttpApiServerComponent;
 import io.gravitee.singularitee.standalone.vertx.WorkspaceLoaderComponent;
+import io.gravitee.singularitee.workspace.CoreModelType;
 import io.vertx.rxjava3.core.Vertx;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -69,9 +70,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.core.env.Environment;
 
 /**
@@ -174,8 +177,13 @@ public class SingulariteeConfiguration {
 
   // --- Core registries ---
 
-  /** Registry of loaded models, keyed by logical id. */
+  /**
+   * Registry of loaded models, keyed by logical id. Depends on the engines so that it is
+   * closed first at shutdown: an engine releases its process-wide state once its models are
+   * closed.
+   */
   @Bean
+  @DependsOn("enginePlugins")
   public ModelRegistry modelRegistry() {
     return new ModelRegistry();
   }
@@ -332,19 +340,18 @@ public class SingulariteeConfiguration {
 
   /**
    * Assembles the engine plugins the node's {@code PluginRegistry} discovered (gravitee plugins
-   * of type {@code engine} under {@code plugins.path}): one class loader per engine, shared by
-   * the engines a manifest links, the platform license applied to the manifest
-   * {@code feature} and the {@code engine.<id>.enabled} toggle. A distribution serves the
-   * model types of the engines installed in it, and a model of another engine fails its own
-   * load with "Unsupported model type". No native library is loaded here: an engine is
-   * initialised before its first model. Also applies the server-wide streaming buffer capacity
-   * before any engine exists.
+   * of type {@code engine} under {@code plugins.path}; the registry leaves out those switched
+   * off with {@code engine.<id>.enabled}): one class loader per engine, shared by the engines
+   * a manifest links, and the platform license applied to the manifest {@code feature}. A
+   * distribution serves the model types of the engines installed in it, and a model of
+   * another engine fails its own load with "Unsupported model type". No native library is
+   * loaded here: an engine is initialised before its first model. Also applies the
+   * server-wide streaming buffer capacity before any engine exists.
    */
   @Bean(destroyMethod = "shutdown")
   public EnginePlugins enginePlugins(
     PluginRegistry pluginRegistry,
     LicenseManager licenseManager,
-    Environment environment,
     EngineServices engineServices,
     Configuration configuration
   ) {
@@ -358,10 +365,9 @@ public class SingulariteeConfiguration {
       pluginRegistry.plugins(EnginePlugins.ENGINE_TYPE),
       SingulariteeConfiguration.class.getClassLoader(),
       license::isFeatureEnabled,
-      plugin ->
-        environment.getProperty(plugin.type() + "." + plugin.id() + ".enabled", Boolean.class, true)
+      Set.copyOf(CoreModelType.names()),
+      engineServices
     );
-    engines.bind(engineServices);
     LOGGER.info(
       "Model types available in this distribution: {}",
       engines.types().stream().sorted().toList()
@@ -455,18 +461,18 @@ public class SingulariteeConfiguration {
    * Assembles the step plugins the node's {@code PluginRegistry} discovered (gravitee
    * plugins of type {@code step} and {@code step-decorator} under {@code plugins.path}):
    * loads each plugin class through the registry's parent-first class loader, applies the
-   * platform license to the manifest {@code feature} and the {@code step.<id>.enabled}
-   * toggle, registers the licensed executors and decorators on the factory, and remembers
-   * the unlicensed step types so a workspace declaring them fails at load with the feature
-   * named. The registry, class loader factory and license manager are node beans, already
-   * bootstrapped in the boot context.
+   * platform license to the manifest {@code feature}, registers the licensed executors and
+   * decorators on the factory, and remembers the unlicensed step types so a workspace
+   * declaring them fails at load with the feature named. A plugin switched off with
+   * {@code step.<id>.enabled} is not among them: the registry leaves it out. The registry,
+   * class loader factory and license manager are node beans, already bootstrapped in the boot
+   * context.
    */
   @Bean
   public StepPlugins stepPlugins(
     PluginRegistry pluginRegistry,
     PluginClassLoaderFactory<Plugin> pluginClassLoaderFactory,
     LicenseManager licenseManager,
-    Environment environment,
     StepExecutorFactory stepExecutorFactory,
     ModelRegistry modelRegistry,
     PipelineRegistry pipelineRegistry,
@@ -499,12 +505,6 @@ public class SingulariteeConfiguration {
       pluginClassLoaderFactory,
       SingulariteeConfiguration.class.getClassLoader(),
       license::isFeatureEnabled,
-      plugin ->
-        environment.getProperty(
-          plugin.type() + "." + plugin.id() + ".enabled",
-          Boolean.class,
-          true
-        ),
       services
     );
     stepExecutorFactory.addExecutors(assembled.executors());

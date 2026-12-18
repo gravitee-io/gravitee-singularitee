@@ -23,7 +23,7 @@ package io.gravitee.singularitee.plugin.engine.vllm;
  * means "unset, engine default applies" and an explicit {@code false} is a real
  * disable.
  */
-public record VllmConfig(
+public record VllmTextGenConfig(
   String dtype,
   int maxModelLen,
   int maxNumSeqs,
@@ -47,9 +47,9 @@ public record VllmConfig(
   String loraPath,
   String loraName
 ) {
-  private static final VllmConfig DEFAULT = newBuilder().build();
+  private static final VllmTextGenConfig DEFAULT = newBuilder().build();
 
-  public VllmConfig {
+  public VllmTextGenConfig {
     dtype = dtype == null ? "" : dtype;
     quantization = quantization == null ? "" : quantization;
     kvCacheDtype = kvCacheDtype == null ? "" : kvCacheDtype;
@@ -67,7 +67,7 @@ public record VllmConfig(
   }
 
   /** All engine defaults: what an absent YAML block means. */
-  public static VllmConfig getDefaultInstance() {
+  public static VllmTextGenConfig getDefaultInstance() {
     return DEFAULT;
   }
 
@@ -212,8 +212,8 @@ public record VllmConfig(
       return this;
     }
 
-    public VllmConfig build() {
-      return new VllmConfig(
+    public VllmTextGenConfig build() {
+      return new VllmTextGenConfig(
         dtype,
         maxModelLen,
         maxNumSeqs,

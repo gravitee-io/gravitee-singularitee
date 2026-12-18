@@ -39,7 +39,7 @@ public record LlamaCppConfig(
   String mmprojPath,
   String mediaMarker,
   boolean mtp,
-  SpeculativeConfig speculative,
+  LlamaCppSpeculativeConfig speculative,
   Boolean useMlock,
   String cacheTypeK,
   String cacheTypeV,
@@ -99,7 +99,7 @@ public record LlamaCppConfig(
     private String mmprojPath = "";
     private String mediaMarker = "";
     private boolean mtp;
-    private SpeculativeConfig speculative;
+    private LlamaCppSpeculativeConfig speculative;
     private Boolean useMlock;
     private String cacheTypeK = "";
     private String cacheTypeV = "";
@@ -193,12 +193,12 @@ public record LlamaCppConfig(
       return this;
     }
 
-    public Builder setSpeculative(SpeculativeConfig v) {
+    public Builder setSpeculative(LlamaCppSpeculativeConfig v) {
       this.speculative = v;
       return this;
     }
 
-    public Builder setSpeculative(SpeculativeConfig.Builder v) {
+    public Builder setSpeculative(LlamaCppSpeculativeConfig.Builder v) {
       this.speculative = v.build();
       return this;
     }

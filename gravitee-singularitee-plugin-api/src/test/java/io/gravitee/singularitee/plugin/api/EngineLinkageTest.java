@@ -67,6 +67,44 @@ class EngineLinkageTest {
   }
 
   @Test
+  void a_construction_runs_with_the_class_loader_that_defined_it_as_context() throws Throwable {
+    Thread thread = Thread.currentThread();
+    ClassLoader caller = thread.getContextClassLoader();
+    ClassLoader engine = EngineLinkageTest.class.getClassLoader();
+    ClassLoader other = new ClassLoader("other", engine) {};
+    thread.setContextClassLoader(other);
+    try {
+      assertThat(
+        EngineLinkage.checked(() -> Thread.currentThread().getContextClassLoader()).call()
+      ).isSameAs(engine);
+      assertThat(
+        EngineLinkage.checked((String model) ->
+          Thread.currentThread().getContextClassLoader()
+        ).apply("m")
+      ).isSameAs(engine);
+      assertThat(thread.getContextClassLoader()).isSameAs(other);
+    } finally {
+      thread.setContextClassLoader(caller);
+    }
+  }
+
+  @Test
+  void the_context_class_loader_of_the_thread_is_restored_when_a_construction_fails() {
+    Thread thread = Thread.currentThread();
+    ClassLoader caller = thread.getContextClassLoader();
+    ClassLoader other = new ClassLoader("other", caller) {};
+    thread.setContextClassLoader(other);
+    try {
+      assertThatThrownBy(() -> EngineLinkage.checked(() -> missingClass()).call()).isInstanceOf(
+        EngineLinkageException.class
+      );
+      assertThat(thread.getContextClassLoader()).isSameAs(other);
+    } finally {
+      thread.setContextClassLoader(caller);
+    }
+  }
+
+  @Test
   void any_other_failure_is_left_as_it_is() {
     var failure = new IllegalArgumentException("bad model");
 
