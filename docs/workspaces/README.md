@@ -223,7 +223,8 @@ than globbing a folder that holds several.
 | `Refusing include '...': resolves outside <dir>` | An `includes:` entry escaping its folder. |
 
 **Rejected models.** A model entry the loader cannot turn into a load request is not thrown:
-it counts as a model that failed to load, like the failures below.
+it counts as a model that failed to load, like the failures below, and is named by its id in
+the log.
 
 | Reason logged | Trigger |
 | --- | --- |

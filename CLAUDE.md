@@ -310,7 +310,7 @@ grpcurl -plaintext -import-path gravitee-singularitee-protocol/src/main/proto \
 
 **Add a model type**: a type belongs to an engine module under `gravitee-singularitee-plugins/`
 (`plugin-engine-<name>`). Add a `ModelTypeProvider` to the engine's `EnginePlugin.modelTypes()`:
-the `type:` string, a `ModelConfigCodec` mapping the entry's raw YAML blocks to a config record
+the `type:` string (lower case), a `ModelConfigCodec` mapping the entry's raw YAML blocks to a config record
 (the YAML shape lives in the engine's `*Definitions`, bound with `ModelBlocks.bind`), and a
 `ModelEngineFactory` that resolves the weights and builds the engine. Nothing in `workspace`,
 `grpc` or the proto changes. Wrap whatever builds the model in `EngineLinkage.checked`, so a

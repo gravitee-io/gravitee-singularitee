@@ -70,9 +70,10 @@ safetensors falls back to `.bin`, which is refused unless `ai.vllm.allow-pickle-
 
 - A missing root `workspace:` key fails the load.
 - `task` and `modalities` are validated before the type: a bad slug fails the whole workspace.
-- A model whose type block cannot be parsed is skipped with `Skipping model '<name>'` and the
-  rest of the workspace loads. A model whose weights fail to resolve is skipped at boot with
-  `failed to load`; the server still starts.
+- A model entry the loader rejects (no `type:`, a type no installed engine serves, a type
+  block its engine cannot parse) and a model whose weights fail to resolve are both logged at
+  boot as `failed to load`, the first named by its id; the rest of the workspace loads and the
+  server still starts, unless `ai.workspace.strict` is set.
 - In the engine blocks, numeric keys left out parse as `0` and are forwarded as "engine
   default"; such a key cannot be set to `0` explicitly. Plain booleans default to `false`;
   nullable booleans (`offload_kqv`, `use_mlock`, `prompt_cache`, `enable_prefix_caching`,

@@ -16,6 +16,7 @@
 package io.gravitee.singularitee.plugin.api;
 
 import io.gravitee.singularitee.engine.api.model.ModelConfigCodec;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -23,7 +24,8 @@ import java.util.Objects;
  * factory of its engine.
  *
  * @param <C>     the configuration the codec produces and the factory consumes
- * @param type    the string a workspace writes as {@code type:}
+ * @param type    the string a workspace writes as {@code type:}, in lower case: the loader
+ *                matches a workspace type in lower case
  * @param codec   parses the entry's blocks
  * @param factory builds the engine
  *
@@ -38,6 +40,9 @@ public record ModelTypeProvider<C>(
   public ModelTypeProvider {
     if (type == null || type.isBlank()) {
       throw new IllegalArgumentException("A model type needs a name");
+    }
+    if (!type.equals(type.toLowerCase(Locale.ENGLISH))) {
+      throw new IllegalArgumentException("Model type '" + type + "' must be lower case");
     }
     Objects.requireNonNull(codec, "codec");
     Objects.requireNonNull(factory, "factory");

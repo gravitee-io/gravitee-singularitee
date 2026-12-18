@@ -96,16 +96,17 @@ public class WorkspaceLoaderComponent extends AbstractService<WorkspaceLoaderCom
   /**
    * Records every model the loader rejected (a type no engine of this distribution serves, an
    * engine block its codec refuses) as a model that failed to load: the server still starts,
-   * and strict mode fails startup on it.
+   * and strict mode fails startup on it. An entry is named by its id, which is unique where
+   * several entries share a repository.
    */
   static void reportRejectedModels(
     List<YamlWorkspaceLoader.RejectedModel> rejectedModels,
     List<String> failures
   ) {
     for (var rejected : rejectedModels) {
-      String name = rejected.name() != null && !rejected.name().isBlank()
-        ? rejected.name()
-        : rejected.id();
+      String name = rejected.id() != null && !rejected.id().isBlank()
+        ? rejected.id()
+        : rejected.name();
       LOGGER.warn("Workspace model '{}' failed to load: {}", name, rejected.reason());
       failures.add("model '" + name + "': " + rejected.reason());
     }
@@ -245,10 +246,11 @@ public class WorkspaceLoaderComponent extends AbstractService<WorkspaceLoaderCom
     }
 
     LOGGER.info(
-      "Workspace '{}' loaded: {} local model(s), {} remote model(s), {} pipeline(s), {} remote endpoint(s)",
+      "Workspace '{}' loaded: {} local model(s), {} remote model(s), {} rejected model(s), {} pipeline(s), {} remote endpoint(s)",
       ws.name(),
       ws.models().size(),
       ws.remoteModels().size(),
+      ws.rejectedModels().size(),
       ws.pipelines().size(),
       remoteClients.size()
     );

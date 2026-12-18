@@ -45,20 +45,20 @@ class UnsupportedModelTypeTest {
     );
 
     assertThat(failures).containsExactly(
-      "model 'org/repo': Unsupported model type: llama_cpp. Supported types: vllm"
+      "model 'llm': Unsupported model type: llama_cpp. Supported types: vllm"
     );
   }
 
   @Test
-  void a_nameless_model_is_named_by_its_id() {
+  void a_model_without_an_id_is_named_by_its_name() {
     List<String> failures = new ArrayList<>();
 
     WorkspaceLoaderComponent.reportRejectedModels(
-      List.of(new RejectedModel("llm", null, "lama_cpp", "Unsupported model type: lama_cpp")),
+      List.of(new RejectedModel(null, "org/repo", "lama_cpp", "Unsupported model type: lama_cpp")),
       failures
     );
 
-    assertThat(failures).containsExactly("model 'llm': Unsupported model type: lama_cpp");
+    assertThat(failures).containsExactly("model 'org/repo': Unsupported model type: lama_cpp");
   }
 
   @Test
@@ -72,6 +72,6 @@ class UnsupportedModelTypeTest {
       failures
     );
 
-    assertThat(failures).containsExactly("model 'org/repo': llama_cpp: n_ctx is not a number");
+    assertThat(failures).containsExactly("model 'llm': llama_cpp: n_ctx is not a number");
   }
 }

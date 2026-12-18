@@ -36,6 +36,7 @@ import io.gravitee.singularitee.workspace.WorkspaceDefinition;
 import io.gravitee.singularitee.workspace.YamlWorkspaceLoader;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -192,6 +193,23 @@ public final class ClientPipelineExecutor {
   }
 
   /**
+   * Warns about every model entry the loader rejected and returns what it reported. A client
+   * serves the core types only, so an engine-backed entry lands here beside a misspelt type:
+   * neither is served, and a step naming one fails when it runs.
+   */
+  static List<String> reportIgnoredModels(List<YamlWorkspaceLoader.RejectedModel> rejectedModels) {
+    List<String> ignored = new ArrayList<>();
+    for (var rejected : rejectedModels) {
+      String label = rejected.id() != null && !rejected.id().isBlank()
+        ? rejected.id()
+        : rejected.name();
+      LOGGER.warn("Client ignores model '{}': {}", label, rejected.reason());
+      ignored.add("model '" + label + "': " + rejected.reason());
+    }
+    return ignored;
+  }
+
+  /**
    * Creates a {@link PipelineExecutor} from a pre-built {@link YamlWorkspaceLoader.WorkspaceRequests}.
    *
    * <p>Use this when the workspace has already been assembled programmatically (e.g. by the
@@ -208,15 +226,15 @@ public final class ClientPipelineExecutor {
     StepPluginRegistry plugins
   ) {
     LOGGER.info(
-      "Loaded workspace '{}': {} local model(s), {} remote model(s), {} pipeline(s), {} remote endpoint(s)",
+      "Loaded workspace '{}': {} local model(s), {} remote model(s), {} ignored model(s), {} pipeline(s), {} remote endpoint(s)",
       ws.name(),
-      // An engine-backed model is not served by a client: it has no engine, so the loader
-      // reports the entry as rejected.
-      ws.models().size() + ws.rejectedModels().size(),
+      ws.models().size(),
       ws.remoteModels().size(),
+      ws.rejectedModels().size(),
       ws.pipelines().size(),
       ws.remotes().size()
     );
+    reportIgnoredModels(ws.rejectedModels());
 
     // 2. Build one SingulariteeClient per declared remote endpoint
     var clients = buildClients(ws.remotes(), vertx);

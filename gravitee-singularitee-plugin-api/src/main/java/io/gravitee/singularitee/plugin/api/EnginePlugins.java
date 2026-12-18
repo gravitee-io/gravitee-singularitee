@@ -304,7 +304,8 @@ public final class EnginePlugins {
     if (engine.initialized) {
       return;
     }
-    // A native library that failed to load stays broken for the life of the process.
+    // A failed initialization is not retried, whatever failed: the engine may have loaded part
+    // of its native state, and a second attempt on top of it is not safe.
     if (engine.failure != null) {
       throw engine.failure;
     }
