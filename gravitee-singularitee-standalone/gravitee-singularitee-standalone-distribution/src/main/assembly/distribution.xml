@@ -31,7 +31,7 @@
 
     <!-- Gravitee JARs go to lib/ -->
     <dependencySets>
-        <!-- Step plugin zips go to plugins/: the node's plugin registry loads them at boot. -->
+        <!-- Step and engine plugin zips go to plugins/: the node's plugin registry loads them at boot. -->
         <dependencySet>
             <outputDirectory>plugins</outputDirectory>
             <includes>
@@ -48,6 +48,11 @@
                 <include>io.gravitee.singularitee:gravitee-singularitee-plugin-todo:zip</include>
                 <include>io.gravitee.singularitee:gravitee-singularitee-plugin-decide:zip</include>
                 <include>io.gravitee.singularitee:gravitee-singularitee-plugin-infer:zip</include>
+                <!-- Engine plugins: what makes the flavour. -->
+                <include>io.gravitee.singularitee:gravitee-singularitee-plugin-engine-llama-cpp:zip</include>
+                <include>io.gravitee.singularitee:gravitee-singularitee-plugin-engine-onnx:zip</include>
+                <include>io.gravitee.singularitee:gravitee-singularitee-plugin-engine-gliner:zip</include>
+                <include>io.gravitee.singularitee:gravitee-singularitee-plugin-engine-vllm:zip</include>
             </includes>
             <excludes>
                 <exclude>io.gravitee.singularitee:gravitee-singularitee-plugin-break:jar</exclude>
@@ -92,6 +97,8 @@
             <outputDirectory>lib/ext</outputDirectory>
             <excludes>
                 <exclude>io.gravitee.*:*:jar</exclude>
+                <!-- Plugin zips belong under plugins/ only. -->
+                <exclude>io.gravitee.singularitee:*:zip</exclude>
             </excludes>
         </dependencySet>
     </dependencySets>

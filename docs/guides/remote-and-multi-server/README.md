@@ -29,7 +29,7 @@ load their own native libraries) and composes across processes from a client wor
 | `RemotePipelineCallback` | `engine-remote` | Runs a `sub_pipeline` step on a remote endpoint via `InferPipeline`. |
 | `ClientPipelineExecutor` | `engine-remote` | Builds an executor from a workspace; `Result(executor, clients, pipelineIds, modelRegistry)` is `AutoCloseable`. |
 | `ClientLocalModelRegistrar` | `engine-remote` | Registers `regex`, `llm_token_classifier` and `composite_classifier`, which run in-process anywhere. |
-| `WorkspaceDefinition.RemoteEndpoint`, `ModelType.isRemote()` | `workspace` | The `remote:` block and the five remote constants. |
+| `WorkspaceDefinition.RemoteEndpoint`, `CoreModelType.isRemote()` | `workspace` | The `remote:` block and the five remote constants. |
 | `GrpcClientSslConfig` | `standalone` | `grpc.client.ssl.*`: outbound trust and client certificate. |
 
 ## Usage
@@ -188,6 +188,9 @@ Full tables: [Workspaces](../../workspaces/README.md),
   (or render with their own `chat_template:`).
 - `regex`, `llm_token_classifier` and `composite_classifier` need no server: they are registered in-process by
   `ClientLocalModelRegistrar` wherever the workspace runs.
+- The embedded `ClientPipelineExecutor` serves the `remote_*` and in-process types only. A model
+  entry of any other type, an engine-backed one or a misspelt one, is left out with a
+  `Client ignores model '<id>'` warning, and a step naming it fails when it runs.
 - Build dev truststores with `keytool -importcert`, not `openssl pkcs12 -nokeys`; Java reads
   zero entries from openssl cert-only bundles. `scripts/gen-dev-certs.sh` does it right.
 - The embedded executor emits no OpenTelemetry spans; run the client workspace as a server

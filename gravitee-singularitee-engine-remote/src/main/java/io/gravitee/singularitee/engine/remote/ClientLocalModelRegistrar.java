@@ -25,7 +25,7 @@ import io.gravitee.singularitee.engine.classifier.CompositeClassifierEngine;
 import io.gravitee.singularitee.engine.classifier.LlmSpans;
 import io.gravitee.singularitee.engine.classifier.LlmTokenClassifierEngine;
 import io.gravitee.singularitee.engine.classifier.RegexClassifierEngine;
-import io.gravitee.singularitee.workspace.ModelType;
+import io.gravitee.singularitee.workspace.CoreModelType;
 import io.gravitee.singularitee.workspace.WorkspaceDefinition;
 import io.gravitee.singularitee.workspace.WorkspaceDefinition.CompositeClassifierDef;
 import io.gravitee.singularitee.workspace.WorkspaceDefinition.LlmAnswerDef;
@@ -123,9 +123,9 @@ public final class ClientLocalModelRegistrar {
     List<ClientLocalModelData> composites = new ArrayList<>();
     for (ClientLocalModelData data : models) {
       ModelDefinition def = data.definition();
-      ModelType type;
+      CoreModelType type;
       try {
-        type = ModelType.parse(def.type());
+        type = CoreModelType.parse(def.type());
       } catch (Exception e) {
         LOGGER.warn("Skipping client-local model '{}': {}", def.id(), e.getMessage());
         continue;

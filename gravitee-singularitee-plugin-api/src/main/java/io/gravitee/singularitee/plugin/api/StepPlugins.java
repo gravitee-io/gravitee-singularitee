@@ -26,6 +26,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,7 +69,6 @@ public record StepPlugins(
    * @param loaders        the registry's class loader factory (parent-first by construction)
    * @param parent         the platform class loader plugins delegate to
    * @param featureEnabled whether the platform license enables a feature
-   * @param enabled        whether a plugin is enabled ({@code <type>.<id>.enabled} toggles)
    * @param services       the parent-owned collaborators plugins build from
    */
   public static StepPlugins assemble(
@@ -76,7 +76,6 @@ public record StepPlugins(
     PluginClassLoaderFactory<Plugin> loaders,
     ClassLoader parent,
     Predicate<String> featureEnabled,
-    Predicate<Plugin> enabled,
     StepExecutorServices services
   ) {
     Map<String, StepExecutor<?>> executors = new LinkedHashMap<>();
@@ -86,10 +85,6 @@ public record StepPlugins(
     List<Plugin> decoratorPlugins = new ArrayList<>();
 
     for (Plugin plugin : plugins) {
-      if (!enabled.test(plugin)) {
-        LOGGER.info("Plugin '{}' ({}) is disabled by configuration", plugin.id(), plugin.type());
-        continue;
-      }
       if (DECORATOR_TYPE.equals(plugin.type())) {
         decoratorPlugins.add(plugin);
         continue;
@@ -112,14 +107,14 @@ public record StepPlugins(
         );
       }
       codecs.put(type, step.codec());
-      String feature = plugin.manifest().feature();
-      if (feature != null && !feature.isBlank() && !featureEnabled.test(feature)) {
-        unlicensed.put(type, feature);
+      Optional<String> unlicensedFeature = PluginAssembly.unlicensedFeature(plugin, featureEnabled);
+      if (unlicensedFeature.isPresent()) {
+        unlicensed.put(type, unlicensedFeature.get());
         LOGGER.warn(
           "Plugin '{}' (step '{}') detected but not activated: license feature '{}' is not enabled",
           plugin.id(),
           type,
-          feature
+          unlicensedFeature.get()
         );
         continue;
       }
@@ -130,12 +125,12 @@ public record StepPlugins(
     decoratorPlugins.sort(Comparator.comparingInt(p -> p.manifest().priority()));
     List<StepExecutorDecorator> decorators = new ArrayList<>();
     for (Plugin plugin : decoratorPlugins) {
-      String feature = plugin.manifest().feature();
-      if (feature != null && !feature.isBlank() && !featureEnabled.test(feature)) {
+      Optional<String> unlicensedFeature = PluginAssembly.unlicensedFeature(plugin, featureEnabled);
+      if (unlicensedFeature.isPresent()) {
         LOGGER.warn(
           "Plugin '{}' (decorator) detected but not activated: license feature '{}' is not enabled",
           plugin.id(),
-          feature
+          unlicensedFeature.get()
         );
         continue;
       }
@@ -156,8 +151,6 @@ public record StepPlugins(
   /**
    * The codecs of every step plugin, without building executors: what a workspace load
    * needs before the executors' collaborators exist. Duplicate step types fail here too.
-   * Disabled plugins are not filtered: their codec still parses a workspace, so a pipeline
-   * naming a disabled step is reported precisely instead of as an unknown type.
    */
   public static Map<String, StepConfigCodec<?>> codecsOf(
     Collection<Plugin> plugins,
@@ -181,29 +174,10 @@ public record StepPlugins(
     ClassLoader parent,
     Class<T> contract
   ) {
-    try {
-      Class<?> clazz = loaders.getOrCreateClassLoader(plugin, parent).loadClass(plugin.clazz());
-      Object instance = clazz.getDeclaredConstructor().newInstance();
-      if (!contract.isInstance(instance)) {
-        throw new IllegalStateException(
-          "Plugin '" +
-            plugin.id() +
-            "': class " +
-            plugin.clazz() +
-            " does not implement " +
-            contract.getSimpleName()
-        );
-      }
-      return contract.cast(instance);
-    } catch (ReflectiveOperationException | LinkageError e) {
-      throw new IllegalStateException(
-        "Plugin '" +
-          plugin.id() +
-          "': cannot instantiate " +
-          plugin.clazz() +
-          " (plugin-api version mismatch?)",
-        e
-      );
-    }
+    return PluginAssembly.instantiate(
+      plugin,
+      loaders.getOrCreateClassLoader(plugin, parent),
+      contract
+    );
   }
 }

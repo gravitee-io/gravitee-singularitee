@@ -198,6 +198,7 @@ download of a multi-GB model.
 | `NoSuchMethodError` from the llama.cpp binding | The natives in `~/.llama.cpp` do not match the llamaj.cpp release. | Rerun `./install.sh` (it re-pins `b12977`, llama.cpp v1.1.1). |
 | Bare model id returns channel markers in `content` | The raw model bypasses the pipeline's `tags:`. | Call the pipeline id (`agent`), not the model id. |
 | A `client-*.yaml` workspace fails fast at start | Its `remote:` endpoints are not up. | Start the `server-*.yaml` first, then the client on other ports (`GRAVITEE_GRPC_PORT=9190 ./run-server.sh --port 8180 --workspace <client>`). |
+| Startup fails with `class ... is on the platform class path` | A jar of an engine or of its binding is in `lib/`: a distribution built without `clean` over an older one, or upgraded in place. | Remove the jar the message names from `lib/` (locally, `mvn clean install`). Engines load from `plugins/` only. |
 | Build fails before compiling with `Incorrectly formatted file` or a license error | Formatting and header checks run first. | `mvn prettier:write license:format -pl <module>`. |
 
 ## See also

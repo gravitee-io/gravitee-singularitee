@@ -31,8 +31,10 @@ import io.gravitee.singularitee.engine.remote.RemoteEmbeddingEngine;
 import io.gravitee.singularitee.engine.remote.RemotePipelineCallback;
 import io.gravitee.singularitee.engine.remote.RemoteRerankerEngine;
 import io.gravitee.singularitee.engine.remote.RemoteTextGenEngine;
+import io.gravitee.singularitee.plugin.api.EnginePlugins;
 import io.gravitee.singularitee.plugin.api.StepPlugins;
 import io.gravitee.singularitee.service.GraviteeModelServiceImpl;
+import io.gravitee.singularitee.workspace.CoreModelType;
 import io.gravitee.singularitee.workspace.WorkspaceDefinition;
 import io.gravitee.singularitee.workspace.YamlWorkspaceLoader;
 import java.nio.file.Path;
@@ -65,6 +67,7 @@ public class WorkspaceLoaderComponent extends AbstractService<WorkspaceLoaderCom
   private final PipelineRegistry pipelineRegistry;
   private final ReadinessState readinessState;
   private final StepPlugins stepPlugins;
+  private final EnginePlugins enginePlugins;
 
   /** gRPC clients created for remote endpoints. Held so they can be closed on stop. */
   private Map<String, SingulariteeClient> remoteClients = Map.of();
@@ -77,7 +80,8 @@ public class WorkspaceLoaderComponent extends AbstractService<WorkspaceLoaderCom
     PipelineExecutor pipelineExecutor,
     PipelineRegistry pipelineRegistry,
     ReadinessState readinessState,
-    StepPlugins stepPlugins
+    StepPlugins stepPlugins,
+    EnginePlugins enginePlugins
   ) {
     this.configuration = configuration;
     this.modelService = modelService;
@@ -86,6 +90,26 @@ public class WorkspaceLoaderComponent extends AbstractService<WorkspaceLoaderCom
     this.pipelineRegistry = pipelineRegistry;
     this.readinessState = readinessState;
     this.stepPlugins = stepPlugins;
+    this.enginePlugins = enginePlugins;
+  }
+
+  /**
+   * Records every model the loader rejected (a type no engine of this distribution serves, an
+   * engine block its codec refuses) as a model that failed to load: the server still starts,
+   * and strict mode fails startup on it. An entry is named by its id, which is unique where
+   * several entries share a repository.
+   */
+  static void reportRejectedModels(
+    List<YamlWorkspaceLoader.RejectedModel> rejectedModels,
+    List<String> failures
+  ) {
+    for (var rejected : rejectedModels) {
+      String name = rejected.id() != null && !rejected.id().isBlank()
+        ? rejected.id()
+        : rejected.name();
+      LOGGER.warn("Workspace model '{}' failed to load: {}", name, rejected.reason());
+      failures.add("model '" + name + "': " + rejected.reason());
+    }
   }
 
   @Override
@@ -114,7 +138,12 @@ public class WorkspaceLoaderComponent extends AbstractService<WorkspaceLoaderCom
 
     YamlWorkspaceLoader.WorkspaceRequests ws;
     try {
-      ws = YamlWorkspaceLoader.load(path, templatesPath, stepPlugins.codecs());
+      ws = YamlWorkspaceLoader.load(
+        path,
+        templatesPath,
+        stepPlugins.codecs(),
+        enginePlugins.codecs()
+      );
     } catch (Exception e) {
       // Unlike a model download, a file that does not parse fails the same way on every start,
       // so it fails startup in every mode rather than leaving a node that never becomes ready.
@@ -124,6 +153,8 @@ public class WorkspaceLoaderComponent extends AbstractService<WorkspaceLoaderCom
         e
       );
     }
+
+    reportRejectedModels(ws.rejectedModels(), failures);
 
     // Local models (GPU-bound, loaded sequentially)
     int total = ws.models().size();
@@ -215,10 +246,11 @@ public class WorkspaceLoaderComponent extends AbstractService<WorkspaceLoaderCom
     }
 
     LOGGER.info(
-      "Workspace '{}' loaded: {} local model(s), {} remote model(s), {} pipeline(s), {} remote endpoint(s)",
+      "Workspace '{}' loaded: {} local model(s), {} remote model(s), {} rejected model(s), {} pipeline(s), {} remote endpoint(s)",
       ws.name(),
       ws.models().size(),
       ws.remoteModels().size(),
+      ws.rejectedModels().size(),
       ws.pipelines().size(),
       remoteClients.size()
     );
@@ -333,7 +365,7 @@ public class WorkspaceLoaderComponent extends AbstractService<WorkspaceLoaderCom
     // a step invokes it, so a transient failure is a per-request error and the next call
     // retries. Chat-template metadata is fetched by the engine through its own async GetModel
     // probe; a null template here would silently degrade every infer step to raw prompts.
-    var modelType = io.gravitee.singularitee.workspace.ModelType.parse(modelDef.type());
+    var modelType = CoreModelType.parse(modelDef.type());
     ModelEngine engine = switch (modelType) {
       case REMOTE_LLM -> new RemoteTextGenEngine(client, modelDef.id());
       // The proxy cannot probe the remote's task at registration (lazy by design, see

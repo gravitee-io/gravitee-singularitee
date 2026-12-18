@@ -120,7 +120,12 @@ class PublicationYamlTest {
       YAML.replace("      visible: false\n", "").replace("          visible: false\n", "")
     );
 
-    var result = YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs());
+    var result = YamlWorkspaceLoader.load(
+      workspace,
+      null,
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
+    );
 
     assertThat(result.models().get(0).visible()).isTrue();
     assertThat(result.pipelines()).allSatisfy(p -> assertThat(p.hidden()).isFalse());
@@ -134,7 +139,9 @@ class PublicationYamlTest {
       YAML.replace("task: token-classification", "task: token_classification")
     );
 
-    assertThatThrownBy(() -> YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs()))
+    assertThatThrownBy(() ->
+      YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs(), TestEngines.codecs())
+    )
       .isInstanceOf(IllegalArgumentException.class)
       .hasMessageContaining("pii")
       .hasMessageContaining("token_classification");
@@ -148,7 +155,9 @@ class PublicationYamlTest {
       YAML.replace("modalities: [text, image]", "modalities: [text, vision]")
     );
 
-    assertThatThrownBy(() -> YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs()))
+    assertThatThrownBy(() ->
+      YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs(), TestEngines.codecs())
+    )
       .isInstanceOf(IllegalArgumentException.class)
       .hasMessageContaining("internal")
       .hasMessageContaining("vision");
@@ -157,6 +166,11 @@ class PublicationYamlTest {
   private static YamlWorkspaceLoader.WorkspaceRequests load(Path tmp) throws IOException {
     Path workspace = tmp.resolve("workspace.yaml");
     Files.writeString(workspace, YAML);
-    return YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs());
+    return YamlWorkspaceLoader.load(
+      workspace,
+      null,
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
+    );
   }
 }

@@ -70,7 +70,7 @@ A large MoE model with quantised KV cache (`examples/llama/qwen3.6-35b.yaml`):
 
 ## Options
 
-`llama_cpp:` block (`WorkspaceDefinition.LlamaCppDef`). Defaults are what
+`llama_cpp:` block (`LlamaCppDefinitions.LlamaCppDef`). Defaults are what
 `LlamaCppEngineFactory` applies when a key is absent.
 
 | Key | Type | Default | Purpose |

@@ -17,9 +17,12 @@ package io.gravitee.singularitee.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.gravitee.singularitee.engine.api.model.ModelLoadRequest;
+import io.gravitee.singularitee.plugin.engine.llamacpp.LlamaCppConfig;
+import io.gravitee.singularitee.plugin.engine.llamacpp.LlamaCppDecisionConfig;
+import io.gravitee.singularitee.plugin.engine.llamacpp.LlamaCppEmbeddingConfig;
+import io.gravitee.singularitee.plugin.engine.llamacpp.LlamaCppRerankerConfig;
 import io.gravitee.singularitee.plugin.test.TestStepPlugins;
-import io.gravitee.singularitee.workspace.config.LlamaCppConfig;
-import io.gravitee.singularitee.workspace.config.LlamaCppDecisionConfig;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,7 +32,7 @@ import org.junit.jupiter.api.io.TempDir;
 /** {@code n_threads} and {@code n_threads_batch}: named values pass through, unset stays zero. */
 class LlamaThreadsYamlTest {
 
-  private static ModelLoadRequest load(Path tmp, String type, String block) throws IOException {
+  private static ModelLoadRequest<?> load(Path tmp, String type, String block) throws IOException {
     Path workspace = tmp.resolve("workspace.yaml");
     Files.writeString(
       workspace,
@@ -43,16 +46,18 @@ class LlamaThreadsYamlTest {
         """.formatted(type) +
         block.indent(6)
     );
-    return YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs()).models().getFirst();
+    return YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs(), TestEngines.codecs())
+      .models()
+      .getFirst();
   }
 
   @Test
   void llama_cpp_reads_both_counts(@TempDir Path tmp) throws IOException {
-    LlamaCppConfig config = load(
+    var config = (LlamaCppConfig) load(
       tmp,
       "llama_cpp",
       "llama_cpp:\n  path: m.gguf\n  n_threads: 2\n  n_threads_batch: 8\n"
-    ).llamaCppConfig();
+    ).config();
 
     assertThat(config.nThreads()).isEqualTo(2);
     assertThat(config.nThreadsBatch()).isEqualTo(8);
@@ -60,7 +65,7 @@ class LlamaThreadsYamlTest {
 
   @Test
   void llama_cpp_leaves_unset_counts_at_zero(@TempDir Path tmp) throws IOException {
-    LlamaCppConfig config = load(tmp, "llama_cpp", "llama_cpp:\n  path: m.gguf\n").llamaCppConfig();
+    var config = (LlamaCppConfig) load(tmp, "llama_cpp", "llama_cpp:\n  path: m.gguf\n").config();
 
     assertThat(config.nThreads()).isZero();
     assertThat(config.nThreadsBatch()).isZero();
@@ -68,11 +73,11 @@ class LlamaThreadsYamlTest {
 
   @Test
   void llama_cpp_decision_reads_each_count_on_its_own(@TempDir Path tmp) throws IOException {
-    LlamaCppDecisionConfig config = load(
+    var config = (LlamaCppDecisionConfig) load(
       tmp,
       "llama_cpp_decision",
       "llama_cpp_decision:\n  path: m.gguf\n  n_threads_batch: 8\n"
-    ).llamaCppDecision();
+    ).config();
 
     assertThat(config.nThreads()).isZero();
     assertThat(config.nThreadsBatch()).isEqualTo(8);
@@ -87,8 +92,12 @@ class LlamaThreadsYamlTest {
       "llama_cpp_embedding:\n  llama_cpp:\n    path: m.gguf\n    n_threads: 2\n    n_threads_batch: 8\n"
     );
 
-    assertThat(request.llamaCppEmbedding().llamaCppConfig().nThreads()).isEqualTo(2);
-    assertThat(request.llamaCppEmbedding().llamaCppConfig().nThreadsBatch()).isEqualTo(8);
+    assertThat(((LlamaCppEmbeddingConfig) request.config()).llamaCppConfig().nThreads()).isEqualTo(
+      2
+    );
+    assertThat(
+      ((LlamaCppEmbeddingConfig) request.config()).llamaCppConfig().nThreadsBatch()
+    ).isEqualTo(8);
   }
 
   @Test
@@ -99,7 +108,11 @@ class LlamaThreadsYamlTest {
       "llama_cpp_reranker:\n  llama_cpp:\n    path: m.gguf\n    n_threads: 2\n    n_threads_batch: 8\n"
     );
 
-    assertThat(request.llamaCppReranker().llamaCppConfig().nThreads()).isEqualTo(2);
-    assertThat(request.llamaCppReranker().llamaCppConfig().nThreadsBatch()).isEqualTo(8);
+    assertThat(((LlamaCppRerankerConfig) request.config()).llamaCppConfig().nThreads()).isEqualTo(
+      2
+    );
+    assertThat(
+      ((LlamaCppRerankerConfig) request.config()).llamaCppConfig().nThreadsBatch()
+    ).isEqualTo(8);
   }
 }

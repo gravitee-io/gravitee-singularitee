@@ -56,7 +56,12 @@ class ClientLocalModelsYamlTest {
       """;
     Files.writeString(workspace, yaml);
 
-    var result = YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs());
+    var result = YamlWorkspaceLoader.load(
+      workspace,
+      null,
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
+    );
 
     // No remote or local-gpu models were declared
     assertThat(result.models()).isEmpty();

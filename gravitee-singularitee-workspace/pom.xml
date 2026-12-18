@@ -67,6 +67,37 @@
             <artifactId>gravitee-singularitee-plugin-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- The engines' model codecs: every example and engine block is parsed by the codec of its type.
+             The engines take the adapter bases from the platform (provided scope), so it is named here. -->
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-engine-adapter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-plugin-engine-llama-cpp</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-plugin-engine-onnx</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-plugin-engine-gliner</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.gravitee.singularitee</groupId>
+            <artifactId>gravitee-singularitee-plugin-engine-vllm</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- The plugin classes on the test classpath: tests cast configs and the registry resolves them parent-first. -->
         <dependency>
             <groupId>io.gravitee.singularitee</groupId>

@@ -175,7 +175,6 @@ class StepPluginsTest {
       registry.loaders(),
       StepPluginsTest.class.getClassLoader(),
       feature -> licensed,
-      plugin -> true,
       SERVICES
     );
   }
@@ -233,22 +232,23 @@ class StepPluginsTest {
   }
 
   @Test
-  void disabled_plugin_is_skipped(@TempDir Path tmp) throws IOException {
+  void a_plugin_switched_off_by_configuration_is_left_out_by_the_registry(@TempDir Path tmp)
+    throws IOException {
     Path plugins = Files.createDirectory(tmp.resolve("plugins"));
     writePluginZip(plugins, "fixture", FixturePlugin.class, null);
-    var registry = StepPluginRegistry.bootstrap(plugins, tmp.resolve("work"));
+    writePluginZip(plugins, "switched-off", DuplicatePlugin.class, null);
 
-    var assembled = StepPlugins.assemble(
-      registry.stepPlugins(),
-      registry.loaders(),
-      StepPluginsTest.class.getClassLoader(),
-      feature -> true,
-      plugin -> !"fixture".equals(plugin.id()),
-      SERVICES
-    );
+    System.setProperty("step.switched-off.enabled", "false");
+    try {
+      var registry = StepPluginRegistry.bootstrap(plugins, tmp.resolve("work"));
 
-    assertThat(assembled.executors()).isEmpty();
-    assertThat(assembled.codecs()).isEmpty();
+      assertThat(registry.stepPlugins())
+        .extracting(plugin -> plugin.id())
+        .containsExactly("fixture");
+      assertThat(assemble(registry, true).executors()).containsOnlyKeys("fixture");
+    } finally {
+      System.clearProperty("step.switched-off.enabled");
+    }
   }
 
   @Test

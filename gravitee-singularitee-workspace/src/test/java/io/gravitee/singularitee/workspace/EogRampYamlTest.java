@@ -17,8 +17,8 @@ package io.gravitee.singularitee.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.gravitee.singularitee.plugin.engine.llamacpp.LlamaCppConfig;
 import io.gravitee.singularitee.plugin.test.TestStepPlugins;
-import io.gravitee.singularitee.workspace.config.LlamaCppConfig;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,9 +51,14 @@ class EogRampYamlTest {
       yaml.append("        ").append(entry).append('\n');
     }
     Files.writeString(workspace, yaml.toString());
-    var result = YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs());
+    var result = YamlWorkspaceLoader.load(
+      workspace,
+      null,
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
+    );
     assertThat(result.models()).hasSize(1);
-    return result.models().get(0).llamaCppConfig();
+    return (LlamaCppConfig) result.models().get(0).config();
   }
 
   @Test

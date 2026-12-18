@@ -57,7 +57,12 @@ class RemoteEndpointSslYamlTest {
       """
     );
 
-    var remotes = YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs()).remotes();
+    var remotes = YamlWorkspaceLoader.load(
+      workspace,
+      null,
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
+    ).remotes();
     var plain = remotes.get("plain");
     var secured = remotes.get("secured");
 
@@ -86,7 +91,12 @@ class RemoteEndpointSslYamlTest {
       """
     );
 
-    var remotes = YamlWorkspaceLoader.load(workspace, null, TestStepPlugins.codecs()).remotes();
+    var remotes = YamlWorkspaceLoader.load(
+      workspace,
+      null,
+      TestStepPlugins.codecs(),
+      TestEngines.codecs()
+    ).remotes();
     assertThat(remotes).hasSize(1);
     assertThat(remotes.values().iterator().next().effectiveSsl()).isTrue();
   }

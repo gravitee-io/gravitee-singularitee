@@ -24,7 +24,7 @@ Per-type and per-step keys are documented once, in the reference:
 - `YamlWorkspaceLoader`: parses the file, resolves includes and globs, builds the template and tag registries, validates ids and publication metadata, and produces model-load requests and pipeline definitions.
 - `ModelDefinition`: one `models:` entry; `PipelineDefinition` and `StepDefinition`: one `pipelines:` entry and its steps; `TemplateDefinition`: one `templates:` entry; `TagsDef`: one `tags:` entry.
 - `RemoteConfig` / `RemoteEndpoint`: the `remote:` block.
-- `ModelType`: every `type:` string (parsed case-insensitively) and its mapping to a proto `ModelLoadRequest`.
+- `CoreModelType`: the `type:` strings the platform serves itself (the `remote_*` proxies, `regex`, `composite_classifier`, `llm_token_classifier`). Every other type belongs to an engine, whose `ModelConfigCodec` maps the entry's engine blocks to the configuration of a `ModelLoadRequest`. Types are matched case-insensitively.
 - `Publication`: the closed sets for `task:` and `modalities:`.
 - `MemoryCheckPolicyType`: `fail`, `warn`, `disabled`.
 
@@ -212,7 +212,6 @@ than globbing a folder that holds several.
 | Error | Trigger |
 | --- | --- |
 | `Workspace file missing top-level 'workspace:' key` | No `workspace:` root. |
-| `Unknown model type '...'` | `type:` is not a `ModelType`. The model is skipped with a WARN, not fatal. |
 | `'<id>' declares unknown task '...'` / `unknown modality '...'` | `task:` or `modalities:` outside the closed sets. |
 | `Invalid step id '...'` | A step id that is not a valid Jinja identifier. |
 | `prompt.template_id, prompt.template_file and prompt.template are mutually exclusive` | More than one prompt source on a step. |
@@ -222,6 +221,16 @@ than globbing a folder that holds several.
 | `Refusing template file '...': resolves outside <dir>` | A template's `file:` escaping its base directory. |
 | `Step '<id>': refusing template_file '...': resolves outside <dir>` | An `infer` step's `prompt.template_file` escaping its base directory. |
 | `Refusing include '...': resolves outside <dir>` | An `includes:` entry escaping its folder. |
+
+**Rejected models.** A model entry the loader cannot turn into a load request is not thrown:
+it counts as a model that failed to load, like the failures below, and is named by its id in
+the log.
+
+| Reason logged | Trigger |
+| --- | --- |
+| `Missing model type. Supported types: ...` | The entry has no `type:`. |
+| `Unsupported model type: ... Supported types: ...` | `type:` names neither a core type nor a type an engine of this server serves. |
+| `<block>: ...` (for example `llama_cpp: ...`) | The engine of the type refuses its block: a value of the wrong kind, a missing required key. |
 
 **Load failures are not fatal.** A model whose files cannot be resolved (wrong repo, wrong
 `path`) is logged as `failed to load` by `WorkspaceLoaderComponent` and the server comes up

@@ -31,11 +31,12 @@ import io.gravitee.singularitee.plugin.api.StepExecutorServices;
 import io.gravitee.singularitee.plugin.api.StepPluginRegistry;
 import io.gravitee.singularitee.plugin.api.StepPlugins;
 import io.gravitee.singularitee.protocol.*;
-import io.gravitee.singularitee.workspace.ModelType;
+import io.gravitee.singularitee.workspace.CoreModelType;
 import io.gravitee.singularitee.workspace.WorkspaceDefinition;
 import io.gravitee.singularitee.workspace.YamlWorkspaceLoader;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -109,7 +110,7 @@ public final class ClientPipelineExecutor {
       pluginsDir.resolveSibling(".plugins-work")
     );
     var codecs = StepPlugins.codecsOf(plugins.stepPlugins(), plugins.loaders(), loader());
-    return create(YamlWorkspaceLoader.load(workspaceYaml, null, codecs), null, plugins);
+    return create(YamlWorkspaceLoader.load(workspaceYaml, null, codecs, Map.of()), null, plugins);
   }
 
   /**
@@ -131,7 +132,7 @@ public final class ClientPipelineExecutor {
     );
     var codecs = StepPlugins.codecsOf(plugins.stepPlugins(), plugins.loaders(), loader());
     return create(
-      YamlWorkspaceLoader.loadFromString(workspaceYaml, null, null, codecs),
+      YamlWorkspaceLoader.loadFromString(workspaceYaml, null, null, codecs, Map.of()),
       null,
       plugins
     );
@@ -185,10 +186,27 @@ public final class ClientPipelineExecutor {
     );
     var codecs = StepPlugins.codecsOf(plugins.stepPlugins(), plugins.loaders(), loader());
     return create(
-      YamlWorkspaceLoader.loadFromString(workspaceYaml, null, templatesPath, codecs),
+      YamlWorkspaceLoader.loadFromString(workspaceYaml, null, templatesPath, codecs, Map.of()),
       vertx,
       plugins
     );
+  }
+
+  /**
+   * Warns about every model entry the loader rejected and returns what it reported. A client
+   * serves the core types only, so an engine-backed entry lands here beside a misspelt type:
+   * neither is served, and a step naming one fails when it runs.
+   */
+  static List<String> reportIgnoredModels(List<YamlWorkspaceLoader.RejectedModel> rejectedModels) {
+    List<String> ignored = new ArrayList<>();
+    for (var rejected : rejectedModels) {
+      String label = rejected.id() != null && !rejected.id().isBlank()
+        ? rejected.id()
+        : rejected.name();
+      LOGGER.warn("Client ignores model '{}': {}", label, rejected.reason());
+      ignored.add("model '" + label + "': " + rejected.reason());
+    }
+    return ignored;
   }
 
   /**
@@ -208,13 +226,15 @@ public final class ClientPipelineExecutor {
     StepPluginRegistry plugins
   ) {
     LOGGER.info(
-      "Loaded workspace '{}': {} local model(s), {} remote model(s), {} pipeline(s), {} remote endpoint(s)",
+      "Loaded workspace '{}': {} local model(s), {} remote model(s), {} ignored model(s), {} pipeline(s), {} remote endpoint(s)",
       ws.name(),
       ws.models().size(),
       ws.remoteModels().size(),
+      ws.rejectedModels().size(),
       ws.pipelines().size(),
       ws.remotes().size()
     );
+    reportIgnoredModels(ws.rejectedModels());
 
     // 2. Build one SingulariteeClient per declared remote endpoint
     var clients = buildClients(ws.remotes(), vertx);
@@ -264,7 +284,6 @@ public final class ClientPipelineExecutor {
       plugins.loaders(),
       loader(),
       feature -> false,
-      plugin -> true,
       services
     );
     factory.addExecutors(assembled.executors());
@@ -406,7 +425,7 @@ public final class ClientPipelineExecutor {
     }
 
     // Create the appropriate remote engine based on YAML type
-    var modelType = ModelType.parse(modelDef.type());
+    var modelType = CoreModelType.parse(modelDef.type());
     ModelEngine engine = createRemoteEngine(client, modelDef.id(), modelType, modelInfo);
 
     // Wire the token dispatcher so InferStepExecutor can capture tokens
@@ -451,7 +470,7 @@ public final class ClientPipelineExecutor {
   private static ModelEngine createRemoteEngine(
     SingulariteeClient client,
     String modelId,
-    ModelType type,
+    CoreModelType type,
     GetModelResponse modelInfo
   ) {
     return switch (type) {

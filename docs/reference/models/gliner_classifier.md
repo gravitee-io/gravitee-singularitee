@@ -41,7 +41,7 @@ workspace:
 
 ## Options
 
-`gliner_classifier:` block (`WorkspaceDefinition.GlinerClassifierDef`).
+`gliner_classifier:` block (`GlinerDefinitions.GlinerClassifierDef`).
 
 | Key | Type | Default | Purpose |
 | --- | --- | --- | --- |
