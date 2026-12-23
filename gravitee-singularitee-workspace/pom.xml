@@ -270,6 +270,9 @@
                             <includeGroupIds>io.gravitee.singularitee</includeGroupIds>
                             <outputDirectory>${project.build.directory}/test-plugins</outputDirectory>
                             <stripVersion>false</stripVersion>
+                            <!-- Only the tests need them; staged without tests, the zips would reach the build workspace
+                                 that CI publishes on the download website. -->
+                            <skip>${skipTests}</skip>
                         </configuration>
                     </execution>
                 </executions>
