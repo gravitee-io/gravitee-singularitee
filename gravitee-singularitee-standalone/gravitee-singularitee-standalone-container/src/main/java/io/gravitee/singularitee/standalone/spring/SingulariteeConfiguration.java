@@ -409,7 +409,7 @@ public class SingulariteeConfiguration {
   }
 
   static Span currentDecisionSpan() {
-    // Gravitee's tracer stores the server span on the request's duplicated Vert.x context.
+    // The active span for direct decision requests is singularitee.decide.
     var context = VertxContextStorage.getContext(io.vertx.core.Vertx.currentContext());
     return context == null ? Span.getInvalid() : Span.fromContext(context);
   }

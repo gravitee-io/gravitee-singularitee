@@ -18,24 +18,41 @@ package io.gravitee.singularitee.standalone.spring;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.gravitee.node.opentelemetry.tracer.vertx.VertxContextStorage;
+import io.gravitee.singularitee.inference.decision.DecisionTraceContext;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanContext;
 import io.opentelemetry.api.trace.TraceFlags;
 import io.opentelemetry.api.trace.TraceState;
 import io.opentelemetry.context.Context;
 import io.vertx.core.Vertx;
-import io.vertx.core.internal.ContextInternal;
+import io.vertx.core.VertxOptions;
+import io.vertx.core.internal.http.HttpServerRequestInternal;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class DecisionTraceContextTest {
 
   @Test
-  void the_decision_worker_can_access_the_span_from_its_request_context() throws Exception {
-    Vertx vertx = Vertx.vertx();
+  void the_queued_decision_keeps_its_span_after_the_http_client_disconnects() throws Exception {
+    Vertx vertx = Vertx.vertx(new VertxOptions().setWorkerPoolSize(1));
+    var releaseWorker = new CountDownLatch(1);
     try {
-      ContextInternal requestContext = ((ContextInternal) vertx.getOrCreateContext()).duplicate();
-      Span span = Span.wrap(
+      var workerOccupied = new CompletableFuture<Void>();
+      vertx.executeBlocking(
+        () -> {
+          workerOccupied.complete(null);
+          assertThat(releaseWorker.await(10, TimeUnit.SECONDS)).isTrue();
+          return null;
+        },
+        false
+      );
+      workerOccupied.get(5, TimeUnit.SECONDS);
+
+      Span decisionSpan = Span.wrap(
         SpanContext.create(
           "abcdabcdabcdabcdabcdabcdabcdabcd",
           "abcdabcdabcdabcd",
@@ -43,18 +60,66 @@ class DecisionTraceContextTest {
           TraceState.getDefault()
         )
       );
+      var queued = new CompletableFuture<Void>();
+      var disconnected = new CompletableFuture<Void>();
+      var workerSpan = new CompletableFuture<Span>();
+      var server = vertx
+        .createHttpServer()
+        .requestHandler(request -> {
+          var requestContext = ((HttpServerRequestInternal) request).context();
+          var scope = VertxContextStorage.INSTANCE.attach(
+            requestContext,
+            Context.root().with(decisionSpan)
+          );
 
-      try (
-        var scope = VertxContextStorage.INSTANCE.attach(requestContext, Context.root().with(span))
-      ) {
-        var activeSpan = requestContext
-          .executeBlocking(SingulariteeConfiguration::currentDecisionSpan, false)
-          .toCompletionStage()
-          .toCompletableFuture()
-          .get(5, TimeUnit.SECONDS);
-        assertThat(activeSpan).isSameAs(span);
+          request
+            .connection()
+            .closeHandler(ignored -> {
+              scope.close();
+              disconnected.complete(null);
+            });
+
+          var decision = DecisionTraceContext.capture(
+            SingulariteeConfiguration.currentDecisionSpan(),
+            DecisionTraceContext::currentSpan
+          );
+          requestContext
+            .executeBlocking(
+              () -> {
+                assertThat(
+                  SingulariteeConfiguration.currentDecisionSpan().getSpanContext().isValid()
+                ).isFalse();
+                var span = decision.call();
+                assertThat(DecisionTraceContext.currentSpan().getSpanContext().isValid()).isFalse();
+                return span;
+              },
+              false
+            )
+            .onSuccess(workerSpan::complete)
+            .onFailure(workerSpan::completeExceptionally);
+          queued.complete(null);
+        })
+        .listen(0, "127.0.0.1")
+        .toCompletionStage()
+        .toCompletableFuture()
+        .get(5, TimeUnit.SECONDS);
+
+      try (var client = new Socket("127.0.0.1", server.actualPort())) {
+        client
+          .getOutputStream()
+          .write(
+            "POST /v1/systemone HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n".getBytes(
+              StandardCharsets.US_ASCII
+            )
+          );
+        queued.get(5, TimeUnit.SECONDS);
       }
+      disconnected.get(5, TimeUnit.SECONDS);
+      releaseWorker.countDown();
+
+      assertThat(workerSpan.get(5, TimeUnit.SECONDS)).isSameAs(decisionSpan);
     } finally {
+      releaseWorker.countDown();
       vertx.close().toCompletionStage().toCompletableFuture().get(5, TimeUnit.SECONDS);
     }
   }

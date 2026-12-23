@@ -79,8 +79,9 @@ For a request such as `POST /v1/systemone`, the trace includes two events on the
 span when it uses a llama.cpp decision model. `decision.slot_wait` measures acquiring a decider
 from the pool. `decision.inference` measures native scoring after acquiring that slot. Each event
 includes `duration.nanos` and an `outcome` of `success` or `error`. A failed slot acquisition
-only emits the wait event. The events contain no request or response content and work with
-`services.opentelemetry.verbose: false`.
+only emits the wait event. The decision span is captured before scheduling work, so it can still
+receive phase events if the HTTP caller disconnects while the worker is queued. The events
+contain no request or response content and work with `services.opentelemetry.verbose: false`.
 
 Compare these durations with the Singularitee HTTP server span and the caller's HTTP client
 span. The wait excludes Vert.x worker scheduling and the native scoring time excludes prompt

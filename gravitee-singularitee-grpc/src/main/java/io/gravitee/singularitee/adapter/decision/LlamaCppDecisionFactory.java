@@ -82,8 +82,7 @@ public final class LlamaCppDecisionFactory implements ModelEngineFactory {
   public ModelEngine create(ModelLoadRequest request, Path modelPath, Path loraPath) {
     LlamaCppDecisionConfig cfg = request.llamaCppDecision();
     var backend = new LlamaCppDecisionBackend(
-      backendConfig(cfg, request.memoryCheckPolicy(), modelPath, loraPath),
-      activeDecisionSpan
+      backendConfig(cfg, request.memoryCheckPolicy(), modelPath, loraPath)
     );
     try {
       return DecisionClassifierEngine.wrap(
@@ -100,7 +99,8 @@ public final class LlamaCppDecisionFactory implements ModelEngineFactory {
             cfg.reverse()
           ),
           ModelType.MODEL_TYPE_LLAMA_CPP_DECISION,
-          vertx
+          vertx,
+          activeDecisionSpan
         ),
         cfg.classifier()
       );
