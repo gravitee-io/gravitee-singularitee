@@ -1,3 +1,10 @@
+# [1.15.0](https://github.com/gravitee-io/gravitee-singularitee/compare/1.14.0...1.15.0) (2026-12-23)
+
+
+### Features
+
+* record Kev slot wait and inference timings [AIHUB-300] ([#40](https://github.com/gravitee-io/gravitee-singularitee/issues/40)) ([0780d2f](https://github.com/gravitee-io/gravitee-singularitee/commit/0780d2f8901461ddfc95f246439c12d94237b4ff))
+
 # [1.14.0](https://github.com/gravitee-io/gravitee-singularitee/compare/1.13.3...1.14.0) (2026-12-16)
 
 
