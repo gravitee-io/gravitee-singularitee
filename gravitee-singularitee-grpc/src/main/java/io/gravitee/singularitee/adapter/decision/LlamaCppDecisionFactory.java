@@ -27,8 +27,10 @@ import io.gravitee.singularitee.protocol.ModelType;
 import io.gravitee.singularitee.workspace.MemoryCheckPolicyType;
 import io.gravitee.singularitee.workspace.ModelLoadRequest;
 import io.gravitee.singularitee.workspace.config.LlamaCppDecisionConfig;
+import io.opentelemetry.api.trace.Span;
 import io.vertx.rxjava3.core.Vertx;
 import java.nio.file.Path;
+import java.util.function.Supplier;
 
 /**
  * Creates a {@link DecisionRunnerEngine} from a {@link ModelLoadRequest}.
@@ -43,11 +45,21 @@ public final class LlamaCppDecisionFactory implements ModelEngineFactory {
 
   private final ChatTemplateRenderer renderer;
   private final Vertx vertx;
+  private final Supplier<Span> activeDecisionSpan;
 
   /** Creates the factory with the renderer decision prompts go through. */
   public LlamaCppDecisionFactory(ChatTemplateRenderer renderer, Vertx vertx) {
+    this(renderer, vertx, Span::getInvalid);
+  }
+
+  public LlamaCppDecisionFactory(
+    ChatTemplateRenderer renderer,
+    Vertx vertx,
+    Supplier<Span> activeDecisionSpan
+  ) {
     this.renderer = renderer;
     this.vertx = vertx;
+    this.activeDecisionSpan = activeDecisionSpan;
   }
 
   @Override
@@ -87,7 +99,8 @@ public final class LlamaCppDecisionFactory implements ModelEngineFactory {
             cfg.reverse()
           ),
           ModelType.MODEL_TYPE_LLAMA_CPP_DECISION,
-          vertx
+          vertx,
+          activeDecisionSpan
         ),
         cfg.classifier()
       );

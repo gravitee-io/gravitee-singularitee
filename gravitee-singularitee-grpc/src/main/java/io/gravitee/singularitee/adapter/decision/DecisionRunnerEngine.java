@@ -21,11 +21,14 @@ import io.gravitee.singularitee.inference.api.decision.DecisionCapabilities;
 import io.gravitee.singularitee.inference.api.decision.DecisionRequest;
 import io.gravitee.singularitee.inference.api.decision.DecisionResult;
 import io.gravitee.singularitee.inference.decision.DecisionRunner;
+import io.gravitee.singularitee.inference.decision.DecisionTraceContext;
 import io.gravitee.singularitee.inference.decision.PromptSource;
 import io.gravitee.singularitee.protocol.ModelType;
 import io.gravitee.singularitee.workspace.config.LlamaCppDecisionConfig;
+import io.opentelemetry.api.trace.Span;
 import io.reactivex.rxjava3.core.Single;
 import io.vertx.rxjava3.core.Vertx;
+import java.util.function.Supplier;
 
 /**
  * {@link DecisionEngine} over the shared {@link DecisionRunner}, whichever backend scores its
@@ -42,11 +45,22 @@ public final class DecisionRunnerEngine
   implements DecisionEngine, ProtoTypedEngine {
 
   private final ModelType modelType;
+  private final Supplier<Span> activeDecisionSpan;
 
   /** @param modelType the model type that loaded it ({@code LLAMA_CPP_DECISION}, {@code VLLM_DECISION}) */
   DecisionRunnerEngine(DecisionRunner runner, ModelType modelType, Vertx vertx) {
+    this(runner, modelType, vertx, Span::getInvalid);
+  }
+
+  DecisionRunnerEngine(
+    DecisionRunner runner,
+    ModelType modelType,
+    Vertx vertx,
+    Supplier<Span> activeDecisionSpan
+  ) {
     super(runner, vertx, false);
     this.modelType = modelType;
+    this.activeDecisionSpan = activeDecisionSpan;
   }
 
   @Override
@@ -76,7 +90,12 @@ public final class DecisionRunnerEngine
 
   @Override
   public Single<DecisionResult> rxDecide(DecisionRequest request) {
-    return rxInfer(() -> delegate.decide(request));
+    // Closing the HTTP span can clear the Vert.x trace context while work is still queued.
+    return Single.defer(() ->
+      rxInfer(
+        DecisionTraceContext.capture(activeDecisionSpan.get(), () -> delegate.decide(request))
+      )
+    );
   }
 
   @Override

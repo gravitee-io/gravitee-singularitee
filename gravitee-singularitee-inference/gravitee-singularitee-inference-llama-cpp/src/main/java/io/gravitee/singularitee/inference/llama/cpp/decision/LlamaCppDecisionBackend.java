@@ -39,6 +39,7 @@ import io.gravitee.singularitee.inference.api.memory.MemoryCheckPolicy;
 import io.gravitee.singularitee.inference.api.memory.MemoryEstimate;
 import io.gravitee.singularitee.inference.decision.BackendPrompt;
 import io.gravitee.singularitee.inference.decision.DecisionBackend;
+import io.gravitee.singularitee.inference.decision.DecisionTraceContext;
 import io.gravitee.singularitee.inference.llama.cpp.LlamaBackend;
 import io.gravitee.singularitee.inference.llama.cpp.LlamaMemoryEstimator;
 import java.lang.foreign.Arena;
@@ -254,12 +255,9 @@ public final class LlamaCppDecisionBackend implements DecisionBackend {
       .stream()
       .map(LlamaCppDecisionBackend::toNative)
       .toList();
-    LlamaDecider decider = pool.acquire();
-    try {
-      return decider.score(nativePrompts);
-    } finally {
-      pool.release(decider);
-    }
+    return DecisionPhaseTracing.score(DecisionTraceContext.currentSpan(), pool, decider ->
+      decider.score(nativePrompts)
+    );
   }
 
   private static DecisionPrompt toNative(BackendPrompt prompt) {

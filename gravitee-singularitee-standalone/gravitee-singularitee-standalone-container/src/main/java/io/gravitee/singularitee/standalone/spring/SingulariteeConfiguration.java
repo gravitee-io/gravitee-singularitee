@@ -24,6 +24,7 @@ import io.gravitee.node.api.license.LicenseManager;
 import io.gravitee.node.api.opentelemetry.InstrumenterTracerFactory;
 import io.gravitee.node.api.opentelemetry.Tracer;
 import io.gravitee.node.api.opentelemetry.TracerFactory;
+import io.gravitee.node.opentelemetry.tracer.vertx.VertxContextStorage;
 import io.gravitee.node.plugin.cache.standalone.StandaloneCacheManager;
 import io.gravitee.node.plugin.cluster.standalone.StandaloneClusterManager;
 import io.gravitee.plugin.core.api.Plugin;
@@ -78,6 +79,7 @@ import io.gravitee.singularitee.standalone.node.SingulariteeNode;
 import io.gravitee.singularitee.standalone.vertx.GrpcServerComponent;
 import io.gravitee.singularitee.standalone.vertx.HttpApiServerComponent;
 import io.gravitee.singularitee.standalone.vertx.WorkspaceLoaderComponent;
+import io.opentelemetry.api.trace.Span;
 import io.vertx.rxjava3.core.Vertx;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -406,6 +408,12 @@ public class SingulariteeConfiguration {
     }
   }
 
+  static Span currentDecisionSpan() {
+    // The active span for direct decision requests is singularitee.decide.
+    var context = VertxContextStorage.getContext(io.vertx.core.Vertx.currentContext());
+    return context == null ? Span.getInvalid() : Span.fromContext(context);
+  }
+
   // --- Engine factories ---
 
   /** Third-party classes probed to decide which engines this distribution ships. */
@@ -451,7 +459,11 @@ public class SingulariteeConfiguration {
       new LlamaCppRerankerFactory(gioMaths, vertx)
     );
     registerIfPresent(factories, ModelType.MODEL_TYPE_LLAMA_CPP_DECISION, LLAMA_CPP_PROBE, () ->
-      new LlamaCppDecisionFactory(new DelegatingChatTemplateRenderer(templateRenderer), vertx)
+      new LlamaCppDecisionFactory(
+        new DelegatingChatTemplateRenderer(templateRenderer),
+        vertx,
+        SingulariteeConfiguration::currentDecisionSpan
+      )
     );
 
     var vllmDefaults = getVllmDistributedDefaults(configuration);

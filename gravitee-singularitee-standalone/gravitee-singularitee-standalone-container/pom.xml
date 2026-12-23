@@ -39,6 +39,15 @@
             <groupId>io.gravitee.node</groupId>
             <artifactId>gravitee-node-api</artifactId>
         </dependency>
+        <dependency>
+            <groupId>io.gravitee.node</groupId>
+            <artifactId>gravitee-node-opentelemetry</artifactId>
+            <version>${gravitee-node.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-api</artifactId>
+        </dependency>
         <!-- Imported directly (SingulariteeContainer, UtilsConfiguration); declared so the
              alpha version is pinned here rather than by whatever gravitee-node resolves. -->
         <dependency>
