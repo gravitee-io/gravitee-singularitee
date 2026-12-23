@@ -73,6 +73,19 @@ docker compose -f examples/observability/docker-compose.yml up -d
 The bundled Prometheus scrapes `localhost:18092` (host networking; `host.docker.internal:18092` is the
 Docker Desktop alternative); edit `examples/observability/prometheus/prometheus.yml` for another target.
 
+### Inspect llama.cpp decision latency
+
+For a request such as `POST /v1/systemone`, the trace includes two events on the active decision
+span when it uses a llama.cpp decision model. `decision.slot_wait` measures acquiring a decider
+from the pool. `decision.inference` measures native scoring after acquiring that slot. Each event
+includes `duration.nanos` and an `outcome` of `success` or `error`. A failed slot acquisition
+only emits the wait event. The events contain no request or response content and work with
+`services.opentelemetry.verbose: false`.
+
+Compare these durations with the Singularitee HTTP server span and the caller's HTTP client
+span. The wait excludes Vert.x worker scheduling and the native scoring time excludes prompt
+preparation, so those costs can still appear in the server span.
+
 ### View traces in Jaeger
 
 Every span is OTLP + OpenInference, so a self-hosted OTLP viewer renders the whole trace. This is

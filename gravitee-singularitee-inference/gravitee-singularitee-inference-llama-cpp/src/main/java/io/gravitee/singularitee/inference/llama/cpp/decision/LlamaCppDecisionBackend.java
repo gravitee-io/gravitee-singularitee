@@ -41,6 +41,7 @@ import io.gravitee.singularitee.inference.decision.BackendPrompt;
 import io.gravitee.singularitee.inference.decision.DecisionBackend;
 import io.gravitee.singularitee.inference.llama.cpp.LlamaBackend;
 import io.gravitee.singularitee.inference.llama.cpp.LlamaMemoryEstimator;
+import io.opentelemetry.api.trace.Span;
 import java.lang.foreign.Arena;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -48,6 +49,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -77,6 +79,7 @@ public final class LlamaCppDecisionBackend implements DecisionBackend {
   private final LlamaModel model;
   private final List<LlamaDecider> deciders;
   private final DeciderPool<LlamaDecider> pool;
+  private final Supplier<Span> activeDecisionSpan;
   private final DecisionFamily family;
   private final String decisionTemplate;
   private final String chatTemplate;
@@ -87,6 +90,12 @@ public final class LlamaCppDecisionBackend implements DecisionBackend {
 
   /** Loads the model and its deciders. */
   public LlamaCppDecisionBackend(DecisionModelConfig config) {
+    this(config, Span::getInvalid);
+  }
+
+  /** Loads the model and binds decision timing to the caller's active trace span. */
+  public LlamaCppDecisionBackend(DecisionModelConfig config, Supplier<Span> activeDecisionSpan) {
+    this.activeDecisionSpan = activeDecisionSpan;
     runMemoryCheck(config);
     this.arena = Arena.ofShared();
     try (Arena local = Arena.ofConfined()) {
@@ -254,12 +263,9 @@ public final class LlamaCppDecisionBackend implements DecisionBackend {
       .stream()
       .map(LlamaCppDecisionBackend::toNative)
       .toList();
-    LlamaDecider decider = pool.acquire();
-    try {
-      return decider.score(nativePrompts);
-    } finally {
-      pool.release(decider);
-    }
+    return DecisionPhaseTracing.score(activeDecisionSpan.get(), pool, decider ->
+      decider.score(nativePrompts)
+    );
   }
 
   private static DecisionPrompt toNative(BackendPrompt prompt) {
